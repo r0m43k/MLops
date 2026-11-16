@@ -1,0 +1,64 @@
+name: mlops-amazon
+x-clearml: &clearml
+  image: allegroai/clearml:2.0.0
+  platform: linux/amd64
+  restart: unless-stopped
+  volumes:
+    - clearml_logs:/var/log/clearml
+    - clearml_files:/mnt/fileserver
+    - ./infra/secrets:/opt/clearml/config:ro
+services:
+  redis:
+    image: redis:7.4.2
+    volumes: [redis_data:/data]
+    restart: unless-stopped
+  mongo:
+    image: mongo:6.0.19
+    command: [--setParameter, internalQueryMaxBlockingSortMemoryUsageBytes=196100200]
+    volumes: [mongo_data:/data/db, mongo_config:/data/configdb]
+    restart: unless-stopped
+  elasticsearch:
+    image: elasticsearch:8.17.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      cluster.routing.allocation.disk.watermark.low: 500mb
+      cluster.routing.allocation.disk.watermark.high: 500mb
+      cluster.routing.allocation.disk.watermark.flood_stage: 500mb
+    volumes: [elastic_data:/usr/share/elasticsearch/data]
+    restart: unless-stopped
+  fileserver:
+    <<: *clearml
+    command: [fileserver]
+    environment:
+      CLEARML__fileserver__delete__allow_batch: 'true'
+    ports: ['127.0.0.1:8081:8081']
+  apiserver:
+    <<: *clearml
+    command: [apiserver]
+    depends_on: [redis, mongo, elasticsearch, fileserver]
+    environment:
+      CLEARML_ELASTIC_SERVICE_HOST: elasticsearch
+      CLEARML_ELASTIC_SERVICE_PORT: 9200
+      CLEARML_MONGODB_SERVICE_HOST: mongo
+      CLEARML_MONGODB_SERVICE_PORT: 27017
+      CLEARML_REDIS_SERVICE_HOST: redis
+      CLEARML_REDIS_SERVICE_PORT: 6379
+      CLEARML_SERVER_DEPLOYMENT_TYPE: linux
+      CLEARML__apiserver__pre_populate__enabled: 'false'
+      CLEARML__secure__credentials__services_agent__user_key: ${CLEARML_API_ACCESS_KEY:?run bootstrap}
+      CLEARML__secure__credentials__services_agent__user_secret: ${CLEARML_API_SECRET_KEY:?run bootstrap}
+    ports: ['127.0.0.1:8008:8008']
+  webserver:
+    <<: *clearml
+    command: [webserver]
+    depends_on: [apiserver]
+    ports: ['127.0.0.1:8080:80']
+volumes:
+  clearml_logs:
+  clearml_files:
+  redis_data:
+  mongo_data:
+  mongo_config:
+  elastic_data:
