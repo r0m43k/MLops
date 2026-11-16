@@ -20,7 +20,7 @@ def main():
     pipe.set_default_execution_queue("cpu")
     template = Task.create(project_name=project, task_name="CPU stage template", task_type=Task.TaskTypes.data_processing,
                            repo="file://" + str(ROOT), branch="main", script="scripts/worker.py",
-                           working_directory=".", packages=str(ROOT / "requirements.txt"))
+                           working_directory=".", packages=(ROOT / "requirements.txt").read_text().splitlines())
     template.set_parameters({"General/stage": "prepare", "General/raw_dataset_id": raw_id,
                              "General/prepare_task_id": "", "General/version": "blue",
                              "General/blue_task_id": "", "General/green_task_id": ""})

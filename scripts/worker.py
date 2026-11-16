@@ -35,15 +35,16 @@ def prepare_stage(task, args, project):
 def train_stage(task, args):
     import pandas as pd
     from clearml import Dataset, OutputModel
-    from amazon_ml.training import train
+    from amazon_ml.training import train, default_parameters
     prepared_id = get_result(args["prepare_task_id"])["prepared_dataset_id"]
     folder = Dataset.get(dataset_id=prepared_id).get_local_copy()
     output = ROOT / "artifacts" / args["version"]
-    metadata, results = train(folder, args["version"], output)
+    parameters = default_parameters(args["version"])
+    task.connect(parameters, name="Model")
+    metadata, results = train(folder, args["version"], output, params=parameters)
     metadata.update(training_task_id=task.id, prepared_dataset_id=prepared_id,
                     raw_dataset_id=get_result(args["prepare_task_id"])["raw_dataset_id"])
     write_json(output / "metadata.json", metadata)
-    task.connect(metadata["parameters"], name="Model")
     logger = task.get_logger()
     for split, values in results.items():
         for name in ("accuracy", "macro_f1", "balanced_accuracy", "majority_macro_f1"):

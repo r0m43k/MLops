@@ -21,21 +21,25 @@ def metrics(y, pred):
             "balanced_accuracy": float(balanced_accuracy_score(y, pred))}
 
 
-def train(prepared_path, version, output):
+def default_parameters(version):
+    return {"seed": 42, "ngram_range": [1, 1] if version == "blue" else [1, 2],
+            "max_features": 10000 if version == "blue" else 20000,
+            "C": 1.0 if version == "blue" else 4.0, "class_weight": "balanced", "max_iter": 500,
+            "lowercase": True, "strip_accents": "unicode", "min_df": 2,
+            "stop_words": None, "sublinear_tf": True}
+
+
+def train(prepared_path, version, output, params=None):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     frames = {name: pd.read_csv(Path(prepared_path) / (name + ".csv"), keep_default_na=False)
               for name in ("train", "validation", "test")}
-    params = {"seed": 42, "ngram_range": [1, 1] if version == "blue" else [1, 2],
-              "max_features": 10000 if version == "blue" else 20000,
-              "C": 1.0 if version == "blue" else 4.0, "class_weight": "balanced", "max_iter": 500,
-              "lowercase": True, "strip_accents": "unicode", "min_df": 2,
-              "stop_words": None, "sublinear_tf": True}
+    params = dict(params or default_parameters(version))
     vectorizer = TfidfVectorizer(ngram_range=tuple(params["ngram_range"]), max_features=params["max_features"],
-                                 lowercase=True, strip_accents="unicode", min_df=2,
-                                 sublinear_tf=True, dtype=np.float32)
+                                 lowercase=params["lowercase"], strip_accents=params["strip_accents"], min_df=params["min_df"],
+                                 sublinear_tf=params["sublinear_tf"], stop_words=params["stop_words"], dtype=np.float32)
     features = vectorizer.fit_transform(frames["train"].text)
-    model = LogisticRegression(C=params["C"], class_weight="balanced", random_state=42, max_iter=500)
+    model = LogisticRegression(C=params["C"], class_weight=params["class_weight"], random_state=params["seed"], max_iter=params["max_iter"])
     model.fit(features, frames["train"].label)
     joblib.dump(vectorizer, output / "vectorizer.joblib")
     joblib.dump(model, output / "classifier.joblib")
