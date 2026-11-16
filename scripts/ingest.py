@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,7 @@ def main():
         write_json(folder / "provenance.json", dict(provenance, version=version, rows=count,
                    change="initial half" if version == "1.0" else "append remaining sampled reviews; same reviews.jsonl path replaces parent file"))
         dataset = Dataset.create(dataset_project=project, dataset_name="Amazon Beauty raw",
-                                 dataset_version=version, parent_datasets=parent, output_uri=True)
+                                 dataset_version=version, parent_datasets=parent, output_uri=os.environ["CLEARML_FILES_HOST"])
         dataset.add_files(str(folder), local_base_folder=str(folder))
         dataset.get_logger().report_table("Data preview", version,
                                          table_plot=__import__("pandas").DataFrame(rows[:10]))

@@ -9,7 +9,7 @@ from amazon_ml.common import ROOT, setup
 setup()
 # A preinstalled, pinned local venv is used on Mac. Agent still pulls the queue,
 # checks out the exact commit and executes each task. No code is published.
-os.environ["CLEARML_AGENT_SKIP_PYTHON_ENV_INSTALL"] = str(ROOT / ".venv/bin/python")
+os.environ["CLEARML_AGENT_SKIP_PYTHON_ENV_INSTALL"] = "1"
 os.environ["CLEARML_AGENT_SKIP_PIP_VENV_INSTALL"] = str(ROOT / ".venv/bin/python")
 os.environ["CLEARML_AGENT_GIT_ALLOW_UNSAFE"] = "1"
 if "--foreground" in sys.argv:

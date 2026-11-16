@@ -24,7 +24,7 @@ def prepare_stage(task, args, project):
     save_splits(splits, output)
     write_json(output / "manifest.json", dict(audit, raw_dataset_id=source.id, preparation_task_id=task.id))
     prepared = Dataset.create(dataset_project=project, dataset_name="Amazon Beauty prepared",
-                              dataset_version="2.0." + task.id[:8], parent_datasets=[source.id], output_uri=True)
+                              dataset_version="2.0." + task.id[:8], parent_datasets=[source.id], output_uri=os.environ["CLEARML_FILES_HOST"])
     prepared.add_files(str(output), local_base_folder=str(output))
     prepared.upload()
     prepared.finalize()
