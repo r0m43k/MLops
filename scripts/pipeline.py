@@ -1,6 +1,7 @@
 import argparse
 import json
 import sys
+import subprocess
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -18,8 +19,9 @@ def main():
                               add_pipeline_tags=True)
     pipe.add_parameter("raw_dataset_id", raw_id, description="Immutable explicit input version")
     pipe.set_default_execution_queue("cpu")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     template = Task.create(project_name=project, task_name="CPU stage template", task_type=Task.TaskTypes.data_processing,
-                           repo="file://" + str(ROOT), branch="main", script="scripts/worker.py",
+                           repo="file://" + str(ROOT), commit=commit, script="scripts/worker.py",
                            working_directory=".", packages=(ROOT / "requirements.txt").read_text().splitlines())
     template.set_parameters({"General/stage": "prepare", "General/raw_dataset_id": raw_id,
                              "General/prepare_task_id": "", "General/version": "blue",

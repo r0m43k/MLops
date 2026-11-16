@@ -2,6 +2,8 @@
 import json
 import os
 import sys
+import subprocess
+import platform
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -88,6 +90,10 @@ def main():
             "blue_task_id": "", "green_task_id": ""}
     task.connect(args, name="General")
     task.set_random_seed(42)
+    environment = {"python": sys.version, "platform": platform.platform(), "machine": platform.machine(),
+                   "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                   "pip_freeze": subprocess.check_output([sys.executable, "-m", "pip", "freeze"], text=True).splitlines()}
+    task.upload_artifact("environment", artifact_object=environment)
     function = {"prepare": lambda: prepare_stage(task, args, project),
                 "train": lambda: train_stage(task, args), "evaluate": lambda: evaluate_stage(task, args)}[args["stage"]]
     result = function()

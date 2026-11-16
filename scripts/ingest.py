@@ -21,9 +21,12 @@ def main():
         print("Existing dataset IDs (use a new state file for a new run):", state_read()["raw_v2_id"])
         return
     source = Path(args.source)
+    source_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    if source_sha != "a430509b38ff244fb75a84213e82ae64dc735158587687c80e86465d286bf22d":
+        raise ValueError("Source hash differs from verified full Amazon Beauty source; refusing incorrect provenance")
     rows, total = load_source(source, args.limit)
     provenance = {"source_url": "https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/categoryFiles/All_Beauty.json.gz",
-                  "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                  "source_sha256": source_sha,
                   "source_rows": total, "seed": 42, "sampling": "seeded reservoir, then seeded shuffle",
                   "selected_rows": len(rows), "rating_mapping": "1,2 negative0; 4,5 positive1; neutral3 excluded during preparation"}
     parent = []
