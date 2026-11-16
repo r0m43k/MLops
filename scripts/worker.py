@@ -57,6 +57,7 @@ def train_stage(task, args):
         logger.report_table("Predictions", split, table_plot=pd.read_csv(output / (split + "_predictions.csv")).head(30))
     model = OutputModel(task=task, name="sentiment-" + args["version"], framework="ONNX",
                         config_dict=metadata, tags=[args["version"], "cpu", "amazon-beauty"])
+    model.set_upload_destination(os.environ["CLEARML_FILES_HOST"])
     model.update_weights_package(weights_path=str(output), auto_delete_file=False)
     task.flush(wait_for_uploads=True)
     return {"version": args["version"], "model_id": model.id, "training_task_id": task.id,
