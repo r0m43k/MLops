@@ -1,0 +1,34 @@
+x-app: &app
+  image: mlops-amazon-apps:1.0.0
+  build:
+    context: .
+    dockerfile: services/Dockerfile
+  restart: unless-stopped
+services:
+  gateway:
+    <<: *app
+    environment:
+      SERVING_URL: http://host.docker.internal:8082/serve/sentiment
+      QUALITY_DB: /app/data/quality.sqlite3
+      DEMO_MODE: "true"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8090:8090"]
+    volumes:
+      - ./data:/app/data
+  ui:
+    <<: *app
+    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
+    environment:
+      GATEWAY_URL: http://gateway:8090
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on: [gateway]
+    volumes:
+      - ./evidence:/app/evidence
+  webhook:
+    <<: *app
+    command: [uvicorn, services.webhook:app, --host, 0.0.0.0, --port, "8091"]
+    environment:
+      NOTIFICATIONS_LOG: /app/evidence/notifications.jsonl
+    ports: ["127.0.0.1:8091:8091"]
+    volumes:
+      - ./evidence:/app/evidence

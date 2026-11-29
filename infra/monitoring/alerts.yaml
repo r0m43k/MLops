@@ -1,0 +1,49 @@
+groups:
+  - name: sentiment
+    rules:
+      - record: sentiment:tp_5m
+        expr: sum by (model_version, model_id) (increase(sentiment_confusion_total{truth="1",prediction="1"}[5m]))
+      - record: sentiment:tn_5m
+        expr: sum by (model_version, model_id) (increase(sentiment_confusion_total{truth="0",prediction="0"}[5m]))
+      - record: sentiment:fp_5m
+        expr: sum by (model_version, model_id) (increase(sentiment_confusion_total{truth="0",prediction="1"}[5m]))
+      - record: sentiment:fn_5m
+        expr: sum by (model_version, model_id) (increase(sentiment_confusion_total{truth="1",prediction="0"}[5m]))
+      - record: sentiment:macro_f1_5m
+        expr: ((2 * sentiment:tp_5m / clamp_min(2 * sentiment:tp_5m + sentiment:fp_5m + sentiment:fn_5m, 1)) + (2 * sentiment:tn_5m / clamp_min(2 * sentiment:tn_5m + sentiment:fp_5m + sentiment:fn_5m, 1))) / 2 and on (model_version, model_id) ((sentiment:tp_5m + sentiment:fn_5m) > 0 and (sentiment:tn_5m + sentiment:fp_5m) > 0)
+      - alert: SentimentGatewayDown
+        expr: up{job="gateway"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Шлюз sentiment недоступен"
+      - alert: SentimentHighErrorRate
+        expr: sum(rate(sentiment_requests_total{outcome="error",route!="/ready"}[2m])) / clamp_min(sum(rate(sentiment_requests_total{route!="/ready"}[2m])), 0.001) > 0.05 and sum(increase(sentiment_requests_total{route!="/ready"}[2m])) >= 20
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки inference > 5% за 2 минуты, не менее 20 запросов"
+      - alert: SentimentHighP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(sentiment_request_duration_seconds_bucket{route!="/ready"}[2m]))) > 2 and sum(increase(sentiment_requests_total{route!="/ready"}[2m])) >= 20
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 inference > 2 секунд за 2 минуты"
+      - alert: SentimentLowLabeledMacroF1
+        expr: sentiment:macro_f1_5m < 0.70 and sum by (model_version, model_id) (increase(sentiment_labeled_total[5m])) >= 20 and (sentiment:tp_5m + sentiment:fn_5m) >= 5 and (sentiment:tn_5m + sentiment:fp_5m) >= 5
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Macro-F1 < 0.70 за 5 минут (минимум 20 отзывов и по 5 каждого класса)"
+      - alert: SentimentDemoThresholdBreach
+        expr: sentiment_demo_threshold_breach == 1
+        for: 10s
+        labels:
+          severity: demo
+        annotations:
+          summary: "Контролируемое нарушение демонстрационного порога"
+          description: "Это отдельный демонстрационный сигнал. Метрики качества и ответы модели не изменяются."

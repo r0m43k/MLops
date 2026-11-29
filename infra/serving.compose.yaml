@@ -1,0 +1,71 @@
+# CPU inference. The pinned upstream images contain x86_64 binaries.
+# On Apple Silicon Docker Desktop must emulate linux/amd64 (Rosetta).
+# Kafka/statistics services are omitted: the gateway + Prometheus provide metrics.
+name: mlops-amazon-serving
+x-clearml-env: &clearml-env
+  CLEARML_WEB_HOST: ${CLEARML_CONTAINER_WEB_HOST:-http://host.docker.internal:8080}
+  CLEARML_API_HOST: ${CLEARML_CONTAINER_API_HOST:-http://host.docker.internal:8008}
+  CLEARML_FILES_HOST: ${CLEARML_CONTAINER_FILES_HOST:-http://host.docker.internal:8081}
+  CLEARML_API_ACCESS_KEY: ${CLEARML_API_ACCESS_KEY:?Create local ClearML credentials in .env}
+  CLEARML_API_SECRET_KEY: ${CLEARML_API_SECRET_KEY:?Create local ClearML credentials in .env}
+  CLEARML_SERVING_TASK_ID: ${CLEARML_SERVING_TASK_ID:?Run deploy_serving.py init first}
+  CLEARML_BKG_THREAD_REPORT: "1"
+  CLEARML_CONFIG_FILE: /etc/clearml-serving.conf
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+services:
+  triton:
+    image: allegroai/clearml-serving-triton:1.3.2@sha256:61c03c6e442acce4c704107910ac1ff99552d8352621ca5b8c76e832d3d86752
+    platform: linux/amd64
+    restart: unless-stopped
+    entrypoint: ["python3", "/opt/mlops/triton_launcher.py"]
+    environment:
+      <<: *clearml-env
+      # Both helper and inference frequency are in minutes (0.05 = 3 seconds).
+      CLEARML_TRITON_POLL_FREQ: "0.05"
+      CLEARML_TRITON_METRIC_FREQ: "0.2"
+      CLEARML_TRITON_HELPER_ARGS: "--t-log-verbose 1"
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/v2/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    mem_limit: 2g
+    volumes:
+      - ./serving-clearml.conf:/etc/clearml-serving.conf:ro
+      - ../services/serving/triton_launcher.py:/opt/mlops/triton_launcher.py:ro
+  inference:
+    image: mlops-amazon-serving-inference:1.0.0
+    build:
+      context: ..
+      dockerfile: services/serving/Dockerfile.inference
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      <<: *clearml-env
+      CLEARML_SERVING_PORT: "8080"
+      CLEARML_SERVING_POLL_FREQ: "0.05"
+      CLEARML_DEFAULT_TRITON_GRPC_ADDR: "triton:8001"
+      CLEARML_DEFAULT_BASE_SERVE_URL: "http://127.0.0.1:8080/serve"
+      CLEARML_ENABLE_ENDPOINT_TELEMETRY: "0"
+    ports:
+      - "127.0.0.1:8082:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      triton:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/openapi.json', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    mem_limit: 1g
+    volumes:
+      - ./serving-clearml.conf:/etc/clearml-serving.conf:ro

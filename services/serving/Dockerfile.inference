@@ -1,0 +1,4 @@
+FROM allegroai/clearml-serving-inference:1.3.2@sha256:4a4d744cfa1d3a71579f73eb0d52da31be04bee5c82e76f7092f2a7d5bb35518
+# Install once at build time so a defense restart needs no package downloads.
+RUN python3 -m pip install --no-cache-dir --timeout 120 \
+    scikit-learn==1.5.2 numpy==1.26.4 scipy==1.13.1 joblib==1.4.2

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from amazon_ml.common import ROOT, setup
+from amazon_ml.common import ROOT, setup, is_project_agent
 
 setup()
 # A preinstalled, pinned local venv is used on Mac. Agent still pulls the queue,
@@ -18,9 +18,9 @@ if "--foreground" in sys.argv:
 pidfile = ROOT / "evidence/agent.pid"
 if pidfile.exists():
     try:
-        os.kill(int(pidfile.read_text()), 0)
-        print("Agent already running", pidfile.read_text())
-        sys.exit(0)
+        if is_project_agent(int(pidfile.read_text())):
+            print("Agent already running", pidfile.read_text())
+            sys.exit(0)
     except (OSError, ValueError):
         pass
 with (ROOT / "evidence/agent.log").open("a") as log:

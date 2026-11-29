@@ -1,0 +1,98 @@
+PY := .venv/bin/python
+DC := docker compose --project-directory . -f compose.yaml -f infra/apps.compose.yaml -f infra/monitoring/compose.yaml
+DS := docker compose --env-file .env -p mlops-amazon-serving -f infra/serving.compose.yaml
+VERSION ?= green
+GREEN ?= 0.1
+QUALITY_SEED ?= 42
+.PHONY: bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start snapshot all
+
+bootstrap:
+	python3 scripts/bootstrap.py
+	test -d .venv || python3 -m venv .venv
+	$(PY) -m pip install --timeout 120 -r requirements.txt -r requirements-serving.txt
+	test -d .venv-services || python3 -m venv .venv-services
+	.venv-services/bin/python -m pip install --timeout 120 -r requirements-test.txt
+
+fetch:
+	$(PY) scripts/fetch_data.py
+
+server-up:
+	docker compose up -d
+	$(PY) scripts/ops.py wait-server
+
+agent:
+	$(PY) scripts/agent.py
+
+ingest:
+	$(PY) scripts/ingest.py
+
+pipeline:
+	$(PY) scripts/pipeline.py
+
+serving-init:
+	$(PY) scripts/deploy_serving.py init --project 'MLOps Amazon'
+
+serving-register:
+	$(PY) scripts/deploy_serving.py register --version blue
+	$(PY) scripts/deploy_serving.py register --version green
+	$(PY) scripts/deploy_serving.py release --strategy blue-green --green-weight 0
+
+serving-up:
+	$(DS) up -d --build
+
+app-up:
+	$(DC) up -d --build gateway ui webhook prometheus alertmanager grafana
+	$(PY) scripts/ops.py wait-app
+
+report:
+	$(PY) scripts/report.py
+
+test:
+	$(PY) -m pytest tests/test_data.py -q
+	.venv-services/bin/python -m pytest tests/test_gateway.py -q
+
+verify:
+	$(PY) scripts/verify_serving_parity.py
+	$(DC) exec -T ui python services/check_ui.py
+	$(PY) scripts/verify_project.py
+
+status:
+	$(PY) scripts/ops.py status
+
+snapshot:
+	$(PY) scripts/snapshot_results.py
+
+release:
+	$(PY) scripts/deploy_serving.py release --strategy blue-green --green-weight $(if $(filter green,$(VERSION)),1,0)
+	$(PY) scripts/deploy_serving.py verify --expected $(VERSION) --requests 10
+
+canary:
+	$(PY) scripts/deploy_serving.py release --strategy canary --green-weight $(GREEN)
+	$(PY) scripts/deploy_serving.py verify --requests 100 --green-weight $(GREEN)
+
+rollback:
+	$(MAKE) release VERSION=blue
+
+load:
+	$(PY) scripts/demo_service.py load --requests 200 --concurrency 4
+	$(PY) scripts/demo_service.py monitoring
+
+quality:
+	$(PY) scripts/ops.py quality-file --seed $(QUALITY_SEED)
+	$(PY) scripts/demo_service.py quality data/demo/labeled.jsonl --limit 200
+	$(PY) scripts/demo_service.py monitoring
+
+alert-demo:
+	$(PY) scripts/demo_service.py alert --seconds 45
+
+reproduce:
+	$(PY) scripts/reproduce.py $(if $(MODEL_ID),--model-id $(MODEL_ID),)
+
+stop:
+	$(PY) scripts/ops.py agent-stop
+	$(DS) down
+	$(DC) down
+
+start: server-up agent serving-up app-up
+
+all: bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify

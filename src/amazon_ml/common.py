@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,3 +31,12 @@ def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False))
+
+
+def is_project_agent(pid):
+    """A stale pidfile must not match or terminate an unrelated process."""
+    result = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    command = result.stdout.strip()
+    return result.returncode == 0 and ("clearml_agent daemon --queue cpu" in command or
+                                       str(ROOT / "scripts/agent.py") + " --foreground" in command)

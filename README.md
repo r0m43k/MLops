@@ -1,0 +1,140 @@
+# Amazon Reviews: ClearML → Serving → Triton на Mac
+
+Локальный CPU-проект для курса [MLOps for DevOps](https://mlops-for-devops-a2bd39.gitlab.io/), основанный на подходах [учебного примера](https://github.com/levkovalenko/ya.camp.2025-clearml). Модель классифицирует **английские** отзывы. Оценка 10 зависит также от самостоятельных ответов на защите; наличие кода не подтверждает этот уровень.
+
+## Архитектура
+
+```mermaid
+flowchart LR
+  D[Amazon Beauty, rating + text] --> V[ClearML Dataset v1 → v2]
+  V --> P[Pipeline controller]
+  P --> Q[Queue cpu → Agent на Mac]
+  Q --> T[Prepare → train blue / green → compare]
+  T --> M[ClearML Model Registry + Fileserver]
+  M --> S[ClearML Serving: fitted TF-IDF + native canary router]
+  U[Streamlit :8501] --> G[FastAPI gateway :8090]
+  G --> S
+  S --> R[Triton :8000 / :8001: ONNX classifier, CPU]
+  G --> O[Prometheus → Grafana]
+  R --> O
+  O --> A[Alertmanager → local webhook :8091]
+```
+
+ClearML Server использует MongoDB, Redis и Elasticsearch. Контроллер пайплайна работает локально; **каждый его шаг выполняет Agent из очереди `cpu`**, включая обучение. Agent извлекает локальный Git-репозиторий по закреплённому commit; публикация на GitHub не требуется. Он использует подготовленный `.venv`; параметры и фактическое окружение сохранены в Task. Triton выполняет только численный ONNX-классификатор; тот же сохранённый TF-IDF, что при обучении, преобразует текст в Serving.
+
+Проверенное железо: Apple Silicon ARM64, RAM 16 GiB, Docker VM около 8 GiB. Server/Serving/Triton работают через `linux/amd64`, остальные сервисы — ARM64. GPU и платные ресурсы не нужны. Версии, digest, проверка реального ONNX inference и исправление upstream helper описаны в [совместимости Triton](docs/triton-compatibility.md).
+
+## Уже подготовленный стенд
+
+Из каталога `/Users/rm/mlops-amazon`:
+
+```sh
+make start
+make status
+make verify
+make load
+make quality QUALITY_SEED=43
+```
+
+`start` сохраняет данные, модели и выбранную версию; обучения не запускает. `verify` сравнивает локальные и опубликованные предсказания обеих моделей, проверяет счётчики Triton, отправляет форму Streamlit в настоящий API и проверяет ClearML/мониторинг. Вывод и фактические ID находятся в `evidence/`.
+
+| Что открыть | Адрес / место |
+|---|---|
+| ClearML | http://localhost:8080 — пользователь и пароль `CLEARML_UI_USER` / `CLEARML_UI_PASSWORD` в локальном `.env` |
+| Версии данных | Datasets → **MLOps Amazon → Amazon Beauty raw**, версии 1.0 и 2.0; prepared — **Amazon Beauty prepared** |
+| Pipeline | Pipelines → **Amazon CPU pipeline**, завершённый run из `make status` |
+| Worker / queue | Workers & Queues → **mac-cpu-worker**, **cpu** |
+| Модели и эксперименты | Model ID → Training Task; таблица сравнения и ссылки в Reports → **Amazon Reviews: validation selection and shared test** |
+| Serving | Service Task ID из `make status`, Configuration → model endpoints; `scripts/deploy_serving.py status` |
+| Интерфейс | http://localhost:8501 |
+| API документация | http://localhost:8090/docs |
+| Grafana | http://localhost:3000/d/sentiment — **Amazon Sentiment** |
+| Prometheus / Alertmanager | http://localhost:9090 / http://localhost:9093 |
+| Доставленные уведомления | http://localhost:8091/notifications и `evidence/notifications.jsonl` |
+
+`scripts/deploy_serving.py` запускается через `.venv/bin/python`. Credentials остаются в `.env`; `bootstrap` создаёт из них игнорируемую конфигурацию `infra/secrets/`. Порты опубликованы только на loopback. Удалённого размещения и публикации репозитория не выполнялось.
+
+## Критерии и доказательства
+
+| Уровень | Реализация / команда или экран | Фактический результат |
+|---|---|---|
+| 4 | Server, tracking, Datasets → Dependencies | Связанные raw 1.0 / 2.0: **15 000 → 30 000** строк, родитель v1 закреплён в v2; `evidence/state.json`, `ingest.log` |
+| 5 | `make pipeline`, граф и worker в ClearML | Prepare и остальные шаги выполнены **mac-cpu-worker** из **cpu** с явным raw Dataset ID; `verification.json` |
+| 6 | Reports, Task Scalars / Plots / Artifacts / Models | Один test, 5 152 отзыва; macro-F1 blue **0.844641**, green **0.883080**. Выбрана green по validation **0.871336**; `report.md`, `reproduction.json` |
+| 7 | Streamlit и `curl` ниже | Реальная форма → gateway → Serving → ответ с Model ID; `ui-flow.json` |
+| 8 | `make canary`, `make release`, `make rollback`, `make verify` | Canary 10%: **9/100 green**, 50%: **44/100 green**; переключение и откат подтверждены; Triton +20 успешных запросов на каждую модель; `rollout.json`, `parity.json` |
+| 9 | `make load`, `make quality`, `make alert-demo`; Grafana, webhook | Реализованы RPS, errors, p95, labelled accuracy/macro-F1, алерты. Исторические firing/resolved доставлены; актуальные проверки — `monitoring-final.json` и `verification.json` |
+| 10 | [Сценарий на 9 минут](docs/defense.md), [вопросы и ответы](docs/questions.md) | Подготовлено. **Пробная защита с ответами студента ещё не проведена** |
+
+Таблица описывает проверенные технические результаты, а не гарантированную оценку преподавателя. Новый запуск требует свежей проверки. Статусы и ограничения записаны в [результатах стенда](docs/results.md).
+
+## Живая демонстрация
+
+Тот же текст можно ввести в Streamlit и отправить из терминала:
+
+```sh
+curl -sS http://localhost:8090/predict \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"The product arrived quickly and works perfectly."}'
+make release VERSION=blue
+make canary GREEN=0.1
+make canary GREEN=0.5
+make release VERSION=green
+make rollback
+make release VERSION=green
+make alert-demo
+```
+
+Каждая команда выпуска ждёт применения конфигурации и проверяет фактические версии. Canary проверяет долю на серии запросов со статистическим допуском; blue-green использует веса `[1,0]` / `[0,1]` того же штатного router. Это две стратегии, реализованные одним механизмом Serving, без sticky sessions. Полный автоматический повтор: `.venv/bin/python scripts/rollout_demo.py`. Демонстрационный алерт автоматически восстанавливается через 45 секунд; доставка firing/resolved видна в webhook.
+
+## Данные, метрики и воспроизведение
+
+Источник — [Amazon Reviews 2018, All Beauty](https://cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/index.html): 371 345 отзывов, исходный gzip 46 650 072 байта; SHA-256 `a430509b38ff244fb75a84213e82ae64dc735158587687c80e86465d286bf22d`. Файл доступен без ключей. Используется reservoir sample 30 000 с seed 42. v1 содержит первую половину этой выборки, v2 — всю выборку; путь файла заменяется в child Dataset.
+
+Рейтинг **1–2 → negative 0**, **4–5 → positive 1**; **3 исключается**. Текст — `reviewText`, без summary. До split исключены пустые тексты, точные нормализованные дубли и группы с конфликтующими метками. Стратифицированный split **60/20/20**, seed 42; пересечение SHA-256 идентичностей между всеми тремя частями — **0**. Итог: train 15 454, validation 5 151, test 5 152 (952 negative / 4 200 positive). Похожие тексты и товары в разных частях возможны: это оценка на отзывах из того же домена, не гарантия на новых товарах/языках. [Подробный разбор источников](docs/source-review.md).
+
+Из-за дисбаланса основная метрика — macro-F1; дополнительно есть accuracy, balanced accuracy, precision/recall и confusion matrix. Majority baseline macro-F1 **0.449102**. TF-IDF обучается только на train, отрицания сохраняются. Выбор между blue и green сделан по validation, test общий и не используется для выбора.
+
+```sh
+make reproduce                         # по ID выбранной модели → clone training Task → queue cpu
+make reproduce MODEL_ID=<model_id>     # ID из локального ClearML Registry
+```
+
+Повтор проверяет test hash, параметры и все метрики; новый Task и Model получают собственные ID. Для воспроизведения важны **commit вместе с сохранённым Task script diff**, данные, параметры, зависимости и платформа. Runtime artifact `environment` хранит Python, архитектуру, commit и pip freeze. На другом хосте сначала требуется установка окружения; битовое совпадение между платформами не обещается.
+
+Online quality считается **только на отзывах с известной истинной меткой**, поданных в `/evaluate`: ground truth берётся из rating frozen test, имя и hash файла фиксируются. Окно Prometheus — 5 минут, performance — 2 минуты; метрики разделяются по Model ID. Это benchmark трафик, не неизвестное качество произвольных запросов пользователя. Повторный sample ID одной модели не увеличивает счётчик. После перезапуска gateway счётчики начинают новое окно, SQLite сохраняет дедупликацию; `QUALITY_SEED=44` позволяет подать другую воспроизводимую выборку. [Мониторинг и PromQL](infra/monitoring/README.md).
+
+## Сборка с нуля и остановка
+
+Для текущего репозитория, Docker Desktop и доступной сети команды выполняются **последовательно**:
+
+```sh
+make bootstrap
+make fetch
+make server-up
+make agent
+make ingest
+make pipeline
+make serving-init
+make serving-register
+make serving-up
+make app-up
+make report
+make test
+make verify
+make release VERSION=green
+make load
+make quality QUALITY_SEED=43
+```
+
+`ingest` повторно использует уже записанные raw ID. `pipeline` намеренно создаёт новый запуск и Model ID, после него нужны `serving-register` и `report`. В этом локальном проекте Agent должен иметь доступ к `file://` Git-репозиторию на этом Mac; облачных учётных данных нет.
+
+```sh
+make stop       # останавливает Agent, удаляет контейнеры, сохраняет volumes и локальные файлы
+make start      # восстанавливает сервисы и Agent; версии данных и модели остаются прежними
+make verify
+```
+
+Не используйте `down -v`: в Docker volumes находятся ClearML DB/Fileserver и Prometheus. Для защиты с этого Mac перенос не требуется. Linux-перенос и ограничение `host.docker.internal` описаны в [совместимости](docs/triton-compatibility.md); он не заявлен как проверенный.
+
+Перед созвоном: выполните `make start`, `make verify`, свежие load/quality и alert; откройте вкладки выше; пройдите сценарий и пробную защиту. Логин нужен только в локальном ClearML UI; новых ключей и платных ресурсов не требуется.

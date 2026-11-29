@@ -1,0 +1,95 @@
+{
+  "uid": "sentiment",
+  "title": "Amazon Sentiment",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Labeled macro-F1 per model · 5m · requires both classes",
+      "description": "Mean of positive-class F1 and negative-class F1 from actual labels, robust to the 81.5% positive test prior. Quality alert requires at least 20 samples and 5 of each class.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 31, "w": 24, "h": 8},
+      "targets": [{"expr": "sentiment:macro_f1_5m", "legendFormat": "{{model_version}} {{model_id}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Inference requests / second · 2m",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (outcome) (rate(sentiment_requests_total{route!=\"/ready\"}[2m]))", "legendFormat": "{{outcome}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Inference error ratio · 2m",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "sum(rate(sentiment_requests_total{outcome=\"error\",route!=\"/ready\"}[2m])) / clamp_min(sum(rate(sentiment_requests_total{route!=\"/ready\"}[2m])), 0.001)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "p95 gateway → ClearML Serving → Triton · 2m",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(sentiment_request_duration_seconds_bucket{route!=\"/ready\"}[2m])))", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}}
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Labeled accuracy per model · unique samples in last 5m",
+      "description": "Ground truth supplied to /evaluate from the prepared held-out Amazon test file. No quality inference from unlabeled requests.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (model_version, model_id) (increase(sentiment_labeled_total{correct=\"true\"}[5m])) / sum by (model_version, model_id) (increase(sentiment_labeled_total[5m]))", "legendFormat": "{{model_version}} {{model_id}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Labeled sample count · 5m",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (model_version, model_id) (increase(sentiment_labeled_total[5m]))", "legendFormat": "{{model_version}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Triton successful inference counter · direct proof of backend use",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "targets": [{"expr": "nv_inference_request_success", "legendFormat": "{{model}} version={{version}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Explicit demo threshold breach · automatic recovery",
+      "description": "Controlled alert signal. This does not alter model outputs, latency or accuracy.",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 24, "w": 12, "h": 7},
+      "targets": [{"expr": "sentiment_demo_threshold_breach", "refId": "A"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 1}}
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Scrape target availability",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 24, "w": 12, "h": 7},
+      "targets": [{"expr": "up{job=~\"gateway|triton\"}", "legendFormat": "{{job}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 1}}
+    }
+  ]
+}
