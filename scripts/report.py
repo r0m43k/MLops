@@ -157,7 +157,7 @@ def main():
         raise RuntimeError("Report API read-back did not match the submitted Markdown")
     if found[0].get("status") != "created":
         raise RuntimeError("Report is not a draft; inspect status before editing/publishing")
-    (ROOT / "evidence/report.md").write_text(markdown + "\n", encoding="utf-8")
+    (ROOT / "evidence/report.md").write_text(markdown.rstrip() + "\n", encoding="utf-8")
     verified = {"report_task_id": report_id, "name": found[0]["name"], "status": found[0]["status"],
                 "operation": operation, "verified_at": datetime.now(timezone.utc).isoformat(),
                 "models": {name: item["model_id"] for name, item in models.items()},

@@ -135,6 +135,6 @@ make start      # восстанавливает сервисы и Agent; вер
 make verify
 ```
 
-Не используйте `down -v`: в Docker volumes находятся ClearML DB/Fileserver и Prometheus. Для защиты с этого Mac перенос не требуется. Linux-перенос и ограничение `host.docker.internal` описаны в [совместимости](docs/triton-compatibility.md); он не заявлен как проверенный.
+Не используйте `down -v`: в Docker volumes находятся ClearML DB/Fileserver и Prometheus. Локальные `.env`, `evidence/state.json`, `data/` и volumes нужно сохранять вместе со стендом; они не входят в Git. Для защиты с этого Mac перенос не требуется. Linux-перенос и ограничение `host.docker.internal` описаны в [совместимости](docs/triton-compatibility.md); он не заявлен как проверенный.
 
 Перед созвоном: выполните `make start`, `make verify`, свежие load/quality и alert; откройте вкладки выше; пройдите сценарий и пробную защиту. Логин нужен только в локальном ClearML UI; новых ключей и платных ресурсов не требуется.

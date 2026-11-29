@@ -11,4 +11,5 @@ evidence/*.jsonl
 evidence/state.json
 evidence/pids.json
 evidence/*.pid
+evidence/*command*.txt
 .DS_Store
