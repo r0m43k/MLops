@@ -3,11 +3,15 @@ import datetime
 import json
 import re
 import platform
+import argparse
 import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-project = "mlops-amazon-budget"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--profile", choices=("budget", "vultr10"), default="budget")
+args = parser.parse_args()
+project = "mlops-amazon-" + args.profile
 required = {"redis", "mongo", "elasticsearch", "fileserver", "apiserver", "webserver", "triton", "inference",
             "gateway", "ui", "webhook", "prometheus", "alertmanager", "grafana"}
 
@@ -25,7 +29,7 @@ def size(value):
 
 
 ids = command("docker", "ps", "-q", "--filter", "label=com.docker.compose.project=" + project).split()
-assert ids, "Budget project is not running; profile remains implemented, not runtime verified"
+assert ids, f"{args.profile} project is not running; profile remains implemented, not runtime verified"
 containers = json.loads(command("docker", "inspect", *ids))
 stats = [json.loads(line) for line in command("docker", "stats", "--no-stream", "--format", "{{json .}}", *ids).splitlines()]
 by_name = {item["Name"]: item for item in stats}
@@ -51,5 +55,5 @@ proof = {"checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
          "client": {"system": platform.system(), "machine": platform.machine()},
          "engine": {key: engine.get(key) for key in ("OperatingSystem", "Architecture", "MemTotal", "NCPU")},
          "billing_scope": "Provider, paid resources and invoice are not inferred from Docker stats"}
-(root / "evidence/budget-resources.json").write_text(json.dumps(proof, indent=2))
+(root / f"evidence/{args.profile}-resources.json").write_text(json.dumps(proof, indent=2))
 print(json.dumps({key: value for key, value in proof.items() if key != "services"}, indent=2))

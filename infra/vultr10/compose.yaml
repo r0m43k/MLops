@@ -1,0 +1,124 @@
+# Third file in this order: compose.yaml, infra/budget/compose.yaml, this file.
+# All 14 self-hosted services remain. These are individual caps, not a claim
+# that their sum fits physical RAM. The 2 GB server also needs 4 GiB swap.
+# Train with serving stopped; restore serving for the application/demo phase.
+name: mlops-amazon-vultr10
+
+x-vultr10-log: &vultr10-log
+  driver: json-file
+  options:
+    max-size: 5m
+    max-file: "2"
+
+services:
+  redis:
+    mem_limit: 64m
+    memswap_limit: 128m
+    cpus: 0.10
+    logging: *vultr10-log
+  mongo:
+    command: [--wiredTigerCacheSizeGB, "0.25", --setParameter, internalQueryMaxBlockingSortMemoryUsageBytes=33554432]
+    mem_limit: 384m
+    memswap_limit: 768m
+    cpus: 0.50
+    logging: *vultr10-log
+  elasticsearch:
+    environment:
+      ES_JAVA_OPTS: -Xms256m -Xmx256m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=64m
+      node.processors: "1"
+      xpack.ml.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+    mem_limit: 512m
+    memswap_limit: 1g
+    cpus: 1.0
+    logging: *vultr10-log
+  fileserver:
+    mem_limit: 128m
+    memswap_limit: 256m
+    cpus: 0.25
+    logging: *vultr10-log
+  apiserver:
+    environment:
+      CLEARML_GUNICORN_WORKERS: "1"
+      CLEARML_GUNICORN_CMD_ARGS: --threads 1
+    mem_limit: 384m
+    memswap_limit: 768m
+    cpus: 0.75
+    logging: *vultr10-log
+  webserver:
+    mem_limit: 64m
+    memswap_limit: 128m
+    cpus: 0.10
+    logging: *vultr10-log
+
+  triton:
+    mem_limit: 640m
+    memswap_limit: 1280m
+    cpus: 1.0
+    logging: *vultr10-log
+    volumes:
+      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
+  inference:
+    image: mlops-amazon-vultr10-inference:1.0.0
+    mem_limit: 384m
+    memswap_limit: 768m
+    cpus: 0.75
+    logging: *vultr10-log
+    volumes:
+      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
+
+  gateway:
+    image: mlops-amazon-vultr10-apps:1.0.0
+    mem_limit: 96m
+    memswap_limit: 192m
+    cpus: 0.25
+    logging: *vultr10-log
+  ui:
+    image: mlops-amazon-vultr10-apps:1.0.0
+    mem_limit: 160m
+    memswap_limit: 320m
+    cpus: 0.25
+    logging: *vultr10-log
+  webhook:
+    image: mlops-amazon-vultr10-apps:1.0.0
+    mem_limit: 64m
+    memswap_limit: 128m
+    cpus: 0.10
+    logging: *vultr10-log
+  prometheus:
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.retention.time=6h
+      - --storage.tsdb.retention.size=128MB
+      - --query.max-concurrency=1
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 72MiB
+    mem_limit: 96m
+    memswap_limit: 192m
+    cpus: 0.15
+    logging: *vultr10-log
+    volumes:
+      - ./infra/vultr10/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+  alertmanager:
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 36MiB
+    mem_limit: 48m
+    memswap_limit: 96m
+    cpus: 0.10
+    logging: *vultr10-log
+  grafana:
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 96MiB
+    mem_limit: 128m
+    memswap_limit: 256m
+    cpus: 0.25
+    logging: *vultr10-log
+
+# Named volumes inherit the mlops-amazon-vultr10 project prefix. The budget
+# overlay's explicit network name must also be replaced to isolate this stack.
+networks:
+  default:
+    name: mlops-amazon-vultr10_local

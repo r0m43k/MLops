@@ -41,7 +41,7 @@ elif args.command == "quality-file":
     print("Ground truth: frozen test ratings mapped to labels; prepared Dataset", state_read()["prepared_dataset_id"])
 elif args.command.startswith("wait-"):
     url = "http://localhost:8008/debug.ping" if args.command == "wait-server" else "http://localhost:8090/ready"
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + int(os.getenv("MLOPS_READY_TIMEOUT", "180"))
     while True:
         try:
             if get(url) == 200:

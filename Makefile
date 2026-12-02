@@ -10,6 +10,8 @@ DS := docker compose --env-file .env -p mlops-amazon-serving -f infra/serving.co
 VERSION ?= green
 GREEN ?= 0.1
 QUALITY_SEED ?= 42
+LOAD_REQUESTS ?= 200
+LOAD_CONCURRENCY ?= 4
 .PHONY: bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start snapshot all
 
 bootstrap:
@@ -80,7 +82,7 @@ rollback:
 	$(MAKE) $(MAKE_SUBFILE) release VERSION=blue
 
 load:
-	$(PY) scripts/demo_service.py load --requests 200 --concurrency 4
+	$(PY) scripts/demo_service.py load --requests $(LOAD_REQUESTS) --concurrency $(LOAD_CONCURRENCY)
 	$(PY) scripts/demo_service.py monitoring
 
 quality:

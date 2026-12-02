@@ -1,0 +1,51 @@
+# Full self-hosted stack on one small Linux server, with staged CPU training.
+.DEFAULT_GOAL := vultr10-help
+include Makefile
+
+BOOTSTRAP_TEMPLATE := .env.vultr10.example
+BOOTSTRAP_PROFILE_ARGS := --require-profile vultr10
+MAKE_SUBFILE := -f Makefile.vultr10
+DC := docker compose --project-directory . --env-file .env -p mlops-amazon-vultr10 -f compose.yaml -f infra/budget/compose.yaml -f infra/vultr10/compose.yaml
+DS := $(DC)
+CORE_DC := $(DC)
+CORE_SERVICES := redis mongo elasticsearch fileserver apiserver webserver
+SERVING_SERVICES := triton inference
+LOAD_CONCURRENCY := 1
+export OMP_NUM_THREADS := 1
+export OPENBLAS_NUM_THREADS := 1
+export MKL_NUM_THREADS := 1
+export NUMEXPR_NUM_THREADS := 1
+export VECLIB_MAXIMUM_THREADS := 1
+
+# Even make -j must finish each memory-intensive phase before starting the next.
+.NOTPARALLEL:
+.PHONY: vultr10-help vultr10-config vultr10-env-check vultr10-host-check vultr10-stop-serving vultr10-resume-serving vultr10-probe
+
+vultr10-help:
+	@echo 'Target: one Linux amd64 Vultr server, 1 vCPU / 2 GB RAM / 55 GB disk, with 4 GiB swap.'
+	@echo 'Fresh checkout: make -f Makefile.vultr10 bootstrap vultr10-host-check fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report'
+	@echo 'Then: make -f Makefile.vultr10 verify load quality vultr10-probe'
+	@echo 'pipeline stops gateway, UI, Triton and inference; restore them with vultr10-resume-serving.'
+
+vultr10-config:
+	$(DC) config --quiet
+
+vultr10-env-check:
+	python3 scripts/budget_check.py --profile vultr10
+
+vultr10-host-check:
+	python3 scripts/budget_check.py --profile vultr10 --host
+
+server-up agent ingest pipeline serving-init serving-register serving-up app-up report verify status release canary rollback load quality alert-demo reproduce stop start vultr10-config vultr10-stop-serving vultr10-resume-serving vultr10-probe: vultr10-env-check
+
+# Free serving memory before every pipeline run. ClearML, Agent, datasets and
+# monitoring stay local; serving is restored explicitly after successful work.
+pipeline: vultr10-stop-serving
+
+vultr10-stop-serving:
+	$(DC) stop gateway ui triton inference
+
+vultr10-resume-serving: serving-up app-up
+
+vultr10-probe:
+	$(PY) scripts/budget_probe.py --profile vultr10

@@ -113,7 +113,7 @@ def register(args):
     auxiliary = ('default_model_filename: "model.onnx"\n'
                  'max_batch_size: 0\n'
                  'instance_group [{ kind: KIND_CPU count: 1 }]\n')
-    if os.getenv("MLOPS_PROFILE") == "budget":
+    if os.getenv("MLOPS_PROFILE") in ("budget", "vultr10"):
         # ONNX Runtime manages its own thread pools independently of BLAS/OMP.
         auxiliary += ('parameters { key: "intra_op_thread_count" value { string_value: "1" } }\n'
                       'parameters { key: "inter_op_thread_count" value { string_value: "1" } }\n')
