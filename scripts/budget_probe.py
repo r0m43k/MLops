@@ -2,6 +2,7 @@
 import datetime
 import json
 import re
+import platform
 import subprocess
 from pathlib import Path
 
@@ -42,10 +43,13 @@ for container in containers:
                  "image": container["Config"]["Image"]})
 assert {row["service"] for row in rows} == required
 assert all(row["memory_limit_bytes"] > 0 for row in rows)
+engine = json.loads(command("docker", "info", "--format", "{{json .}}"))
 proof = {"checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "project": project,
          "services": rows, "total_configured_memory_bytes": sum(row["memory_limit_bytes"] for row in rows),
          "total_current_container_memory_bytes": sum(row["current_memory_bytes"] for row in rows),
          "measurement_scope": "Docker containers only; current snapshot, not a peak or host Agent RSS",
-         "server_deployment": "not performed; no paid VPS created"}
+         "client": {"system": platform.system(), "machine": platform.machine()},
+         "engine": {key: engine.get(key) for key in ("OperatingSystem", "Architecture", "MemTotal", "NCPU")},
+         "billing_scope": "Provider, paid resources and invoice are not inferred from Docker stats"}
 (root / "evidence/budget-resources.json").write_text(json.dumps(proof, indent=2))
 print(json.dumps({key: value for key, value in proof.items() if key != "services"}, indent=2))
