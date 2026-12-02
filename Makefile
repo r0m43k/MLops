@@ -4,6 +4,7 @@ CORE_SERVICES ?=
 SERVING_SERVICES ?=
 BOOTSTRAP_TEMPLATE ?= .env.example
 BOOTSTRAP_PROFILE_ARGS ?=
+MAKE_SUBFILE ?=
 DC := docker compose --project-directory . -f compose.yaml -f infra/apps.compose.yaml -f infra/monitoring/compose.yaml
 DS := docker compose --env-file .env -p mlops-amazon-serving -f infra/serving.compose.yaml
 VERSION ?= green
@@ -53,7 +54,7 @@ report:
 	$(PY) scripts/report.py
 
 test:
-	$(PY) -m pytest tests/test_data.py -q
+	$(PY) -m pytest tests/test_data.py tests/test_bootstrap.py -q
 	.venv-services/bin/python -m pytest tests/test_gateway.py -q
 
 verify:
@@ -76,7 +77,7 @@ canary:
 	$(PY) scripts/deploy_serving.py verify --requests 100 --green-weight $(GREEN)
 
 rollback:
-	$(MAKE) release VERSION=blue
+	$(MAKE) $(MAKE_SUBFILE) release VERSION=blue
 
 load:
 	$(PY) scripts/demo_service.py load --requests 200 --concurrency 4
