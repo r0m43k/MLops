@@ -1,6 +1,7 @@
 """Fail on missing real evidence. Does not infer success from configuration files."""
 import datetime
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -16,9 +17,10 @@ from clearml.backend_api.session import Session
 workers = Session().send_request("workers", "get_all", version="2.9", json={}).json()
 assert workers["meta"]["result_code"] == 200
 live = workers["data"]["workers"]
-assert any(worker["id"] == "mac-cpu-worker" and any(q["name"] == "cpu" for q in worker.get("queues", []))
+worker_id = os.getenv("CLEARML_WORKER_ID", "mac-cpu-worker")
+assert any(worker["id"] == worker_id and any(q["name"] == "cpu" for q in worker.get("queues", []))
            for worker in live), "Agent is not connected to queue cpu"
-checks["agent"] = {"worker": "mac-cpu-worker", "queue": "cpu", "connected": True}
+checks["agent"] = {"worker": worker_id, "queue": "cpu", "connected": True}
 for name, node in state["pipeline_nodes"].items():
     task = Task.get_task(task_id=node["task_id"])
     assert task.get_status() == "completed", (name, task.get_status())

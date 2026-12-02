@@ -110,9 +110,14 @@ def register(args):
     config = ROOT / "evidence" / f"triton-{args.version}.pbtxt"
     # The old helper infers platform from the registry framework. Repeating it
     # in a text auxiliary config creates an invalid duplicate protobuf field.
-    config.write_text('default_model_filename: "model.onnx"\n'
-                      'max_batch_size: 0\n'
-                      'instance_group [{ kind: KIND_CPU count: 1 }]\n')
+    auxiliary = ('default_model_filename: "model.onnx"\n'
+                 'max_batch_size: 0\n'
+                 'instance_group [{ kind: KIND_CPU count: 1 }]\n')
+    if os.getenv("MLOPS_PROFILE") == "budget":
+        # ONNX Runtime manages its own thread pools independently of BLAS/OMP.
+        auxiliary += ('parameters { key: "intra_op_thread_count" value { string_value: "1" } }\n'
+                      'parameters { key: "inter_op_thread_count" value { string_value: "1" } }\n')
+    config.write_text(auxiliary)
     cli("model", "add", "--engine", "triton", "--endpoint", "sentiment", "--version", args.version,
         "--model-id", model, "--preprocess", str(ROOT / "services/serving/preprocess.py"),
         "--input-name", input_name, "--input-type", "float32", "--input-size", json.dumps([-1, features]),
