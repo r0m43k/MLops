@@ -4,6 +4,8 @@ import os
 import sys
 import subprocess
 import platform
+import resource
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -97,7 +99,14 @@ def main():
     task.upload_artifact("environment", artifact_object=environment)
     function = {"prepare": lambda: prepare_stage(task, args, project),
                 "train": lambda: train_stage(task, args), "evaluate": lambda: evaluate_stage(task, args)}[args["stage"]]
+    started = time.monotonic()
     result = function()
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    task.upload_artifact("resource_usage", artifact_object={
+        "elapsed_seconds": time.monotonic() - started,
+        "max_process_rss_bytes": int(usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)),
+        "user_cpu_seconds": usage.ru_utime, "system_cpu_seconds": usage.ru_stime,
+        "scope": "single worker process peak; excludes Docker services and other processes"})
     task.upload_artifact("result", artifact_object=result)
     task.flush(wait_for_uploads=True)
     task.close()
