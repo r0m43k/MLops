@@ -299,15 +299,55 @@ step_autostart() {
 
 skip_in_emulation() { [ "$MLOPS_EMULATED" = 1 ] && [[ " memory autostart " == *" $1 "* ]]; }
 
+free_crashkernel() {
+  # Ubuntu reserves RAM for kernel crash dumps (kdump): crashkernel=2G-4G:320M takes 320 MB,
+  # 16% of a 2 GB server. Drop the reservation once and reboot; the next run continues.
+  [ "$MLOPS_EMULATED" = 1 ] && return 0
+  grep -q 'crashkernel=' /proc/cmdline || return 0
+  if [ -f "$STATE_DIR/crashkernel-off" ]; then
+    echo "WARNING: $(grep -o 'crashkernel=[^ ]*' /proc/cmdline) is still active after a reboot; continuing with less RAM"
+    return 0
+  fi
+  if ! command -v update-grub >/dev/null 2>&1; then
+    echo "WARNING: no update-grub, cannot drop $(grep -o 'crashkernel=[^ ]*' /proc/cmdline)"
+    return 0
+  fi
+  echo "Freeing RAM reserved for kernel crash dumps: $(grep -o 'crashkernel=[^ ]*' /proc/cmdline)"
+  if [ -f /etc/default/kdump-tools ]; then
+    sed -i 's/^USE_KDUMP=.*/USE_KDUMP=0/' /etc/default/kdump-tools
+  fi
+  local f
+  for f in /etc/default/grub /etc/default/grub.d/*.cfg; do
+    if [ -f "$f" ]; then sed -i -E "s/ ?crashkernel=[^\"' ]*//g" "$f"; fi
+  done
+  update-grub
+  touch "$STATE_DIR/crashkernel-off"
+  echo "=================================================================="
+  echo "The server reboots in 10 seconds to free this memory."
+  echo "In about a minute connect again and run the same setup command: it continues from here."
+  echo "=================================================================="
+  sleep 10
+  systemctl reboot
+  exit 0
+}
+
 # ---------------------------------------------------------------- preflight
 . /etc/os-release
 echo "=== MLOps Amazon setup $(date -u +%FT%TZ) on ${PRETTY_NAME}, $(uname -m), $(nproc) vCPU"
 [ "$(uname -m)" = x86_64 ] || [ "$MLOPS_EMULATED" = 1 ] || { echo "x86_64 server required"; exit 1; }
-[ "${VERSION_ID:-}" = "24.04" ] || echo "WARNING: tested on Ubuntu 24.04, found ${VERSION_ID:-unknown}"
+if [ "${VERSION_ID:-}" != "24.04" ]; then
+  # Pinned wheels (numpy 1.26, onnxruntime 1.19, ...) need Python 3.12, and Docker packages must exist.
+  echo "Ubuntu 24.04 LTS x64 required, found ${PRETTY_NAME:-unknown}."
+  echo "Vultr: open the server -> Settings -> Change OS -> Ubuntu 24.04 LTS x64, then run this again."
+  [ "${MLOPS_ANY_OS:-0}" = 1 ] || exit 1
+  echo "WARNING: continuing on an untested OS because MLOPS_ANY_OS=1"
+fi
+free_crashkernel
 mem_mib=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
 disk_gib=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 echo "RAM ${mem_mib} MiB, free disk ${disk_gib} GiB"
-[ "$mem_mib" -ge 1700 ] || { echo "At least 2 GB RAM required"; exit 1; }
+[ "$mem_mib" -ge 1500 ] || { echo "At least 2 GB RAM required (found ${mem_mib} MiB)"; exit 1; }
+[ "$mem_mib" -ge 1800 ] || echo "WARNING: only ${mem_mib} MiB RAM visible; the stack relies more on swap"
 if [ ! -f "$STATE_DIR/images.done" ] && [ "$disk_gib" -lt 35 ]; then
   echo "At least 35 GB of free disk required for the first image build"; exit 1
 fi
