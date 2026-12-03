@@ -22,12 +22,18 @@ def prepare_stage(task, args, project):
     from amazon_ml.data import prepare, save_splits
     source = Dataset.get(dataset_id=args["raw_dataset_id"])
     folder = Path(source.get_local_copy())
-    rows = [json.loads(line) for line in (folder / "reviews.jsonl").read_text().splitlines()]
+    # A child version holds its parent's batches too: every batch_*.csv is the data.
+    import pandas as pd
+    batches = sorted(folder.glob("batch_*.csv"))
+    if not batches:
+        raise RuntimeError(f"No batch_*.csv in dataset {source.id}")
+    rows = pd.concat([pd.read_csv(path, keep_default_na=False) for path in batches]).to_dict("records")
     splits, audit = prepare(rows)
+    audit["raw_files"] = [path.name for path in batches]
     output = ROOT / "data/prepared" / task.id
     save_splits(splits, output)
     write_json(output / "manifest.json", dict(audit, raw_dataset_id=source.id, preparation_task_id=task.id))
-    prepared = Dataset.create(dataset_project=project, dataset_name="Amazon Beauty prepared",
+    prepared = Dataset.create(dataset_project=project, dataset_name="Amazon reviews prepared",
                               dataset_version="2.0." + task.id[:8], parent_datasets=[source.id], output_uri=os.environ["CLEARML_FILES_HOST"])
     prepared.add_files(str(output), local_base_folder=str(output))
     prepared.upload()
@@ -58,7 +64,7 @@ def train_stage(task, args):
         logger.report_table("Classification report", split, table_plot=pd.DataFrame(values["classification_report"]).T)
         logger.report_table("Predictions", split, table_plot=pd.read_csv(output / (split + "_predictions.csv")).head(30))
     model = OutputModel(task=task, name="sentiment-" + args["version"], framework="ONNX",
-                        config_dict=metadata, tags=[args["version"], "cpu", "amazon-beauty"])
+                        config_dict=metadata, tags=[args["version"], "cpu", "amazon-polarity"])
     model.set_upload_destination(os.environ["CLEARML_FILES_HOST"])
     model.update_weights_package(weights_path=str(output), auto_delete_file=False)
     task.flush(wait_for_uploads=True)

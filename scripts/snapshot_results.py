@@ -31,7 +31,7 @@ summary = {"checked_at": verification["checked_at"], "criteria": {str(i): "пр�
            "monitoring_checked_at": monitoring["checked_at"], "live_quality": monitoring["quality"],
            "load": monitoring["load"], "blocked_components": [],
            "limitations": ["mock defense not conducted", "Linux host transfer not tested",
-                           "historical English Beauty domain; exact normalized dedup is not ASIN group split"]}
+                           "English Amazon reviews up to 2013 (Amazon Review Polarity); star-derived labels; exact dedup is not a product group split"]}
 (folder / "run-summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
 lines = ["# Фактические результаты стенда", "", f"Сквозная проверка: `{verification['checked_at']}`.", "",
          "| Критерий | Статус | Доказательство |", "|---|---|---|",
@@ -75,7 +75,7 @@ lines += ["", f"Полный `make stop → make start → make verify` заня
           "Материалы: [9-минутный сценарий](defense.md), [вопросы с короткими ответами](questions.md). "
           "Перед созвоном выполнить make start, make verify и свежие make load / make quality / make alert-demo, "
           "затем пройти пробную защиту по одному вопросу.", "",
-          "Ограничения: Linux-перенос не запускался; метки звёзд шумные; оценка относится к английским Beauty reviews. "
+          "Ограничения: Linux-перенос не запускался; метки Polarity выведены из звёзд и шумные; оценка относится к английским отзывам Amazon до 2013 года. "
           "Нормализованные дубли удалены, общие товары/авторы и близкие формулировки между частями не исключены.", ""]
 (root / "docs/results.md").write_text("\n".join(lines))
 print("Wrote local docs/results.md and evidence/run-summary.json from verified artifacts")

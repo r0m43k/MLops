@@ -69,7 +69,7 @@ def train(prepared_path, version, output, params=None):
     manifest = json.loads((Path(prepared_path) / "manifest.json").read_text())
     metadata = {"version": version, "feature_count": int(features.shape[1]), "input_name": "features",
                 "output_name": "probabilities", "test_sha256": manifest["test_sha256"],
-                "preprocessing": "TfidfVectorizer.transform(reviewText); vectorizer fitted on train only; preserve negations",
+                "preprocessing": "TfidfVectorizer.transform(Review); vectorizer fitted on train only; preserve negations",
                 "onnx_max_probability_delta": delta, "parameters": params,
                 "train_rows": len(frames["train"]), "test_rows": len(frames["test"])}
     write_json(output / "metadata.json", metadata)

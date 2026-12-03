@@ -89,7 +89,7 @@ elif args.command == "quality-file":
     frame = frame[frame.text.str.len() <= 10000]
     frame = frame.sample(n=min(200, len(frame)), random_state=args.seed)
     frame[["review_id", "text", "label"]].to_json(ROOT / "data/demo/labeled.jsonl", orient="records", lines=True)
-    print("Ground truth: frozen test ratings mapped to labels; prepared Dataset", state_read()["prepared_dataset_id"])
+    print("Ground truth: Polarity labels of the frozen test split; prepared Dataset", state_read()["prepared_dataset_id"])
 elif args.command == "wait-server":
     wait(["http://localhost:8008/debug.ping"])
 elif args.command == "wait-app":
