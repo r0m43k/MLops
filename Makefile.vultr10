@@ -44,9 +44,12 @@ server-up agent ingest pipeline serving-init serving-register serving-up app-up 
 # Pull and build everything before the stack starts, so downloads, layer extraction and
 # builds never compete with running services for 2 GB of RAM. The compact Triton image is
 # built once from the pinned 17.5 GB upstream image; the build cache is dropped afterwards.
+# The compact Triton is built first, on an empty disk: its 17.5 GB source image lives only
+# in the build cache, which is pruned before the remaining images are pulled.
 images:
-	$(DC) pull --ignore-buildable --quiet
 	docker image inspect $(TRITON_IMAGE) >/dev/null 2>&1 || $(DC) build triton
+	docker builder prune --all --force
+	$(DC) pull --ignore-buildable --quiet
 	$(DC) build inference gateway
 	docker builder prune --all --force
 	docker image prune --force

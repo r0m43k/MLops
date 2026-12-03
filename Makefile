@@ -8,6 +8,8 @@ MAKE_SUBFILE ?=
 APP_SERVICES ?= gateway ui webhook prometheus alertmanager grafana
 # Server profiles pre-build images once and start with --no-build.
 UP_FLAGS ?= --build
+# Interpreter for .venv; setup.sh passes a uv-managed Python 3.12 on newer Ubuntu releases.
+VENV_PYTHON ?= python3
 DC := docker compose --project-directory . -f compose.yaml -f infra/apps.compose.yaml -f infra/monitoring/compose.yaml
 DS := docker compose --env-file .env -p mlops-amazon-serving -f infra/serving.compose.yaml
 VERSION ?= green
@@ -19,11 +21,11 @@ LOAD_CONCURRENCY ?= 4
 
 bootstrap:
 	python3 scripts/bootstrap.py --template $(BOOTSTRAP_TEMPLATE) $(BOOTSTRAP_PROFILE_ARGS)
-	test -d .venv || python3 -m venv .venv
+	test -d .venv || $(VENV_PYTHON) -m venv .venv
 	$(PY) -m pip install --timeout 120 --progress-bar off -r requirements.txt -r requirements-serving.txt
 
 test-env:
-	test -d .venv-services || python3 -m venv .venv-services
+	test -d .venv-services || $(VENV_PYTHON) -m venv .venv-services
 	.venv-services/bin/python -m pip install --timeout 120 --progress-bar off -r requirements-test.txt
 
 fetch:

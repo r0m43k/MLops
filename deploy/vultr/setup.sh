@@ -158,13 +158,20 @@ step_memory() {
     echo "WARNING: zram kernel module unavailable, disk swap only"
   fi
   grep -q '^/dev/zram' /proc/swaps && zram=1
-  if ! swapon --show=NAME --noheadings | grep -qx /swapfile-mlops; then
+  # Vultr images may already ship a disk swapfile; a second one would only take disk space.
+  local disk_swap_mib
+  disk_swap_mib=$(awk 'NR > 1 && $1 !~ /zram/ && $1 != "/swapfile-mlops" {s += $3} END {print int(s / 1024)}' /proc/swaps)
+  if [ "$disk_swap_mib" -ge $((SWAP_GB * 1024 * 9 / 10)) ]; then
+    echo "Existing disk swap ${disk_swap_mib} MiB is enough, no extra swapfile"
+  elif ! swapon --show=NAME --noheadings | grep -qx /swapfile-mlops; then
     [ -f /swapfile-mlops ] || { fallocate -l "${SWAP_GB}G" /swapfile-mlops || dd if=/dev/zero of=/swapfile-mlops bs=1M count=$((SWAP_GB * 1024)); }
     chmod 600 /swapfile-mlops
     mkswap /swapfile-mlops >/dev/null
     swapon --priority 10 /swapfile-mlops
   fi
-  grep -q '^/swapfile-mlops ' /etc/fstab || echo '/swapfile-mlops none swap sw,pri=10 0 0' >> /etc/fstab
+  if [ -f /swapfile-mlops ] && ! grep -q '^/swapfile-mlops ' /etc/fstab; then
+    echo '/swapfile-mlops none swap sw,pri=10 0 0' >> /etc/fstab
+  fi
   {
     echo "vm.max_map_count = 262144"            # Elasticsearch
     if [ "$zram" = 1 ]; then
@@ -270,7 +277,16 @@ step_bootstrap() {
   [ -n "$CLEARML_UI_PASSWORD" ] && echo "CLEARML_UI_PASSWORD=$CLEARML_UI_PASSWORD" >> "$secrets"
   [ -n "$DEMO_PASSWORD" ] && echo "DEMO_PASSWORD=$DEMO_PASSWORD" >> "$secrets"
   chown "$APP_USER" "$secrets"
-  as_app "set -a; . '$secrets'; set +a; $MAKE_VULTR bootstrap BOOTSTRAP_SET='PUBLIC_HOST=$PUBLIC_HOST $unit_setting'"
+  # The pinned wheels (numpy 1.26, onnxruntime 1.19, ...) exist for Python 3.12. Newer Ubuntu
+  # releases ship a newer python3, so the project venv then uses a standalone CPython 3.12 from uv.
+  local venv_python=python3
+  if ! python3 -c 'import sys; raise SystemExit(sys.version_info[:2] != (3, 12))'; then
+    as_app "test -x ~/.local/bin/uv || curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh"
+    as_app "~/.local/bin/uv python install 3.12"
+    venv_python="$(as_app "~/.local/bin/uv python find 3.12")"
+    echo "Project venv interpreter: $venv_python"
+  fi
+  as_app "set -a; . '$secrets'; set +a; $MAKE_VULTR bootstrap VENV_PYTHON='$venv_python' BOOTSTRAP_SET='PUBLIC_HOST=$PUBLIC_HOST $unit_setting'"
   rm -f "$secrets"
 }
 
@@ -335,12 +351,13 @@ free_crashkernel() {
 . /etc/os-release
 echo "=== MLOps Amazon setup $(date -u +%FT%TZ) on ${PRETTY_NAME}, $(uname -m), $(nproc) vCPU"
 [ "$(uname -m)" = x86_64 ] || [ "$MLOPS_EMULATED" = 1 ] || { echo "x86_64 server required"; exit 1; }
-if [ "${VERSION_ID:-}" != "24.04" ]; then
-  # Pinned wheels (numpy 1.26, onnxruntime 1.19, ...) need Python 3.12, and Docker packages must exist.
-  echo "Ubuntu 24.04 LTS x64 required, found ${PRETTY_NAME:-unknown}."
+if [ "${ID:-}" != ubuntu ] || dpkg --compare-versions "${VERSION_ID:-0}" lt 24.04; then
+  echo "Ubuntu 24.04 LTS x64 or newer required, found ${PRETTY_NAME:-unknown}."
   echo "Vultr: open the server -> Settings -> Change OS -> Ubuntu 24.04 LTS x64, then run this again."
   [ "${MLOPS_ANY_OS:-0}" = 1 ] || exit 1
   echo "WARNING: continuing on an untested OS because MLOPS_ANY_OS=1"
+elif [ "$VERSION_ID" != 24.04 ]; then
+  echo "NOTE: rehearsed on Ubuntu 24.04; on ${VERSION_ID} the project venv gets Python 3.12 from uv"
 fi
 free_crashkernel
 mem_mib=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
