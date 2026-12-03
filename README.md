@@ -6,13 +6,13 @@
 
 ### Облачный стенд: Vultr за $10
 
-Все компоненты 4–9 работают на одном сервере **Vultr Cloud Compute: 1 vCPU, 2 ГБ RAM, 55 ГБ SSD, $10 в месяц** (Ubuntu 24.04). Установка выполняется одной командой и занимает 40–60 минут:
+Все компоненты 4–9 работают на одном сервере **Vultr Cloud Compute: 1 vCPU, 2 ГБ RAM, 55 ГБ SSD, $10 в месяц** (Ubuntu 24.04 или новее: проверено на 24.04 и на настоящем Vultr с 26.10). Установка выполняется одной командой и занимает 15–20 минут:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/r0m43k/MLops/main/deploy/vultr/setup.sh | bash
 ```
 
-Преподаватель открывает по HTTP с логином: ClearML — `http://IP:8080`; Streamlit, API, Grafana, Prometheus и Alertmanager — `http://IP/`. Чтобы стек поместился в 2 ГБ, Triton ужат с 17,5 ГБ до 250 МБ (только CPU ONNX backend). Сервер использует zram и swap, вычисления ограничены одним потоком, обучение идёт при временно остановленном inference. Пошагово: [docs/vultr10.md](docs/vultr10.md), команды — `Makefile.vultr10`. Есть также [профиль для ВМ с 8 ГБ](docs/budget.md).
+Преподаватель открывает по HTTP с логином: ClearML — `http://IP:8080`; Streamlit, API, Grafana, Prometheus и Alertmanager — `http://IP/`. Чтобы стек поместился в 2 ГБ, Triton ужат с 17,5 ГБ до 470 МБ (только CPU ONNX backend). Сервер использует zram и swap, вычисления ограничены одним потоком, обучение идёт при временно остановленном inference. Пошагово: [docs/vultr10.md](docs/vultr10.md), команды — `Makefile.vultr10`. Есть также [профиль для ВМ с 8 ГБ](docs/budget.md).
 
 Для первой установки: `git clone https://github.com/r0m43k/MLops.git`, `cd MLops`, затем команды раздела «Сборка с нуля». Для уже собранного стенда на этом Mac — команды ниже. ID в `docs/results.md` относятся к проверенному локальному запуску; новый запуск создаст собственные ID.
 

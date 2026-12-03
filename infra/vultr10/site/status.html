@@ -50,7 +50,7 @@
       } else if (s.state === "failed") {
         summary.innerHTML = "Ошибка на шаге «" + s.title + "». Подробности: <code>/var/log/mlops-setup.log</code>; повторный запуск setup.sh продолжит с этого шага.";
       } else {
-        summary.textContent = "Шаг " + s.step + " из " + s.total + ": " + s.title + ". Обычно всё занимает 40–60 минут.";
+        summary.textContent = "Шаг " + s.step + " из " + s.total + ": " + s.title + ". Обычно всё занимает 15–20 минут.";
       }
       const list = document.getElementById("steps");
       list.innerHTML = "";

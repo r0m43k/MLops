@@ -7,7 +7,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/r0m43k/MLops/main/deploy/vultr/setup.sh | bash
 # or paste the whole file into Vultr "Startup Script" / "Cloud-Init User-Data" (runs at first boot).
 #
-# Takes 40-60 minutes. Progress without login: http://<server-ip>/status
+# Takes about 15-20 minutes (14 on the real vc2-1c-2gb). Progress without login: http://<server-ip>/status
 # Full log: /var/log/mlops-setup.log. Re-running is safe: finished steps are skipped and a
 # failed step is retried. Logins are printed at the end and saved to /root/mlops-access.txt.
 set -Eeuo pipefail

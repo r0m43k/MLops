@@ -130,7 +130,10 @@ def main():
         if task.get("status") not in ("completed", "published"):
             raise RuntimeError(f"Training task {task_id} is not complete: {task.get('status')}")
         tasks[task_id] = task
-    web = os.environ.get("CLEARML_WEB_HOST", "http://localhost:8080").rstrip("/")
+    # Reviewers open the report from their own browser: on a server, link to its public address.
+    public_host = os.environ.get("PUBLIC_HOST", "").strip()
+    web = (f"http://{public_host}:8080" if public_host
+           else os.environ.get("CLEARML_WEB_HOST", "http://localhost:8080")).rstrip("/")
     markdown = render(state, web, tasks)
     payload = {"name": args.name, "report": markdown,
                "comment": "Private draft generated from completed Agent experiments; not published/shared.",
