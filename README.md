@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/r0m43k/MLops/main/deploy/vultr/setu
 
 ```mermaid
 flowchart LR
-  D[Amazon Beauty, rating + text] --> V[ClearML Dataset v1 → v2]
+  D[Amazon Review Polarity, train.csv] --> V[ClearML Dataset v1 → v2]
   V --> P[Pipeline controller]
   P --> Q[Queue cpu → Agent на Mac]
   Q --> T[Prepare → train blue / green → compare]
@@ -55,7 +55,7 @@ make quality QUALITY_SEED=43
 | Что открыть | Адрес / место |
 |---|---|
 | ClearML | http://localhost:8080 — пользователь и пароль `CLEARML_UI_USER` / `CLEARML_UI_PASSWORD` в локальном `.env` |
-| Версии данных | Datasets → **MLOps Amazon → Amazon Beauty raw**, версии 1.0 и 2.0; prepared — **Amazon Beauty prepared** |
+| Версии данных | Datasets → **MLOps Amazon → Amazon reviews raw**, версии 1.0 и 2.0; prepared — **Amazon reviews prepared** |
 | Pipeline | Pipelines → **Amazon CPU pipeline**, завершённый run из `make status` |
 | Worker / queue | Workers & Queues → **mac-cpu-worker**, **cpu** |
 | Модели и эксперименты | Model ID → Training Task; таблица сравнения и ссылки в Reports → **Amazon Reviews: validation selection and shared test** |
@@ -72,9 +72,9 @@ make quality QUALITY_SEED=43
 
 | Уровень | Реализация / команда или экран | Фактический результат |
 |---|---|---|
-| 4 | Server, tracking, Datasets → Dependencies | Связанные raw 1.0 / 2.0: **15 000 → 30 000** строк, родитель v1 закреплён в v2; `evidence/state.json`, `ingest.log` |
+| 4 | Server, tracking, Datasets → Dependencies | Связанные raw 1.0 / 2.0: `batch_0.csv` → + `batch_1.csv`, **15 000 → 30 000** строк, родитель v1 закреплён в v2; `evidence/state.json` |
 | 5 | `make pipeline`, граф и worker в ClearML | Prepare и остальные шаги выполнены **mac-cpu-worker** из **cpu** с явным raw Dataset ID; `verification.json` |
-| 6 | Reports, Task Scalars / Plots / Artifacts / Models | Один test, 5 152 отзыва; macro-F1 blue **0.844641**, green **0.883080**. Выбрана green по validation **0.871336**; `report.md`, `reproduction.json` |
+| 6 | Reports, Task Scalars / Plots / Artifacts / Models | Один test, 5 998 отзывов; macro-F1 blue **0.850348**, green **0.867324**. Выбрана green по validation **0.873512** (стенд Vultr); `report.md` |
 | 7 | Streamlit и `curl` ниже | Реальная форма → gateway → Serving → ответ с Model ID; `ui-flow.json` |
 | 8 | `make canary`, `make release`, `make rollback`, `make verify` | Canary 10%: **9/100 green**, 50%: **44/100 green**; переключение и откат подтверждены; Triton +20 успешных запросов на каждую модель; `rollout.json`, `parity.json` |
 | 9 | `make load`, `make quality`, `make alert-demo`; Grafana, webhook | Реализованы RPS, errors, p95, labelled accuracy/macro-F1, алерты. Исторические firing/resolved доставлены; актуальные проверки — `monitoring-final.json` и `verification.json` |
@@ -103,11 +103,11 @@ make alert-demo
 
 ## Данные, метрики и воспроизведение
 
-Источник — [Amazon Reviews 2018, All Beauty](https://cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/index.html): 371 345 отзывов, исходный gzip 46 650 072 байта; SHA-256 `a430509b38ff244fb75a84213e82ae64dc735158587687c80e86465d286bf22d`. Файл доступен без ключей. Используется reservoir sample 30 000 с seed 42. v1 содержит первую половину этой выборки, v2 — всю выборку; путь файла заменяется в child Dataset.
+Датасет тот же, что в учебном примере [ya.camp.2025-clearml](https://github.com/levkovalenko/ya.camp.2025-clearml): Kaggle [Amazon reviews](https://www.kaggle.com/datasets/kritanjalijain/amazon-reviews), то есть **Amazon Review Polarity** (3,6 млн отзывов в `train.csv`, колонки `Polarity, Title, Review`). Архив берётся без ключей Kaggle с публичного зеркала fast.ai: `amazon_review_polarity_csv.tgz`, 688 339 454 байта, SHA-256 `d2a3ee7a214497a5d1b8eaed7c8d7ba2737de00ada3b0ec46243983efa100361`. Как в `1.upload_dataset.ipynb`, версии — последовательные батчи `train.csv`: v1.0 — первые 15 000 строк, v2.0 наследует их и добавляет следующие 15 000.
 
-Рейтинг **1–2 → negative 0**, **4–5 → positive 1**; **3 исключается**. Текст — `reviewText`, без summary. До split исключены пустые тексты, точные нормализованные дубли и группы с конфликтующими метками. Стратифицированный split **60/20/20**, seed 42; пересечение SHA-256 идентичностей между всеми тремя частями — **0**. Итог: train 15 454, validation 5 151, test 5 152 (952 negative / 4 200 positive). Похожие тексты и товары в разных частях возможны: это оценка на отзывах из того же домена, не гарантия на новых товарах/языках. [Подробный разбор источников](docs/source-review.md).
+Метки готовые: **Polarity 1 → negative 0**, **2 → positive 1** (авторы набора взяли 1–2 звезды как negative, 4–5 как positive, 3 исключили). Текст — `Review`, без заголовка. До split исключены пустые тексты, точные нормализованные дубли и группы с конфликтующими метками. Стратифицированный split **60/20/20**, seed 42; пересечение SHA-256 идентичностей между всеми тремя частями — **0**. Итог: 29 987 уникальных отзывов; train 17 992, validation 5 997, test 5 998 (2 913 negative / 3 085 positive). Похожие тексты и отзывы на один товар в разных частях возможны: это оценка на отзывах того же набора, не гарантия на новых товарах/языках. [Подробный разбор источников](docs/source-review.md).
 
-Из-за дисбаланса основная метрика — macro-F1; дополнительно есть accuracy, balanced accuracy, precision/recall и confusion matrix. Majority baseline macro-F1 **0.449102**. TF-IDF обучается только на train, отрицания сохраняются. Выбор между blue и green сделан по validation, test общий и не используется для выбора.
+Классы почти сбалансированы, но основная метрика всё равно macro-F1; дополнительно есть accuracy, balanced accuracy, precision/recall и confusion matrix. Majority baseline macro-F1 **0.339645**. TF-IDF обучается только на train, отрицания сохраняются. Выбор между blue и green сделан по validation, test общий и не используется для выбора.
 
 ```sh
 make reproduce                         # по ID выбранной модели → clone training Task → queue cpu
@@ -116,7 +116,7 @@ make reproduce MODEL_ID=<model_id>     # ID из локального ClearML Re
 
 Повтор проверяет test hash, параметры и все метрики; новый Task и Model получают собственные ID. Для воспроизведения важны **commit вместе с сохранённым Task script diff**, данные, параметры, зависимости и платформа. Runtime artifact `environment` хранит Python, архитектуру, commit и pip freeze. На другом хосте сначала требуется установка окружения; битовое совпадение между платформами не обещается.
 
-Online quality считается **только на отзывах с известной истинной меткой**, поданных в `/evaluate`: ground truth берётся из rating frozen test, имя и hash файла фиксируются. Окно Prometheus — 5 минут, performance — 2 минуты; метрики разделяются по Model ID. Это benchmark трафик, не неизвестное качество произвольных запросов пользователя. Повторный sample ID одной модели не увеличивает счётчик. После перезапуска gateway счётчики начинают новое окно, SQLite сохраняет дедупликацию; `QUALITY_SEED=44` позволяет подать другую воспроизводимую выборку. [Мониторинг и PromQL](infra/monitoring/README.md).
+Online quality считается **только на отзывах с известной истинной меткой**, поданных в `/evaluate`: ground truth — метка Polarity из frozen test, имя и hash файла фиксируются. Окно Prometheus — 5 минут, performance — 2 минуты; метрики разделяются по Model ID. Это benchmark трафик, не неизвестное качество произвольных запросов пользователя. Повторный sample ID одной модели не увеличивает счётчик. После перезапуска gateway счётчики начинают новое окно, SQLite сохраняет дедупликацию; `QUALITY_SEED=44` позволяет подать другую воспроизводимую выборку. [Мониторинг и PromQL](infra/monitoring/README.md).
 
 ## Сборка с нуля и остановка
 
