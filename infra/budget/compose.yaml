@@ -183,7 +183,7 @@ services:
     cpus: 0.50
   ui:
     <<: *budget-app
-    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
+    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false, --client.toolbarMode=minimal]
     environment:
       <<: *cpu-env
       GATEWAY_URL: http://gateway:8090

@@ -17,7 +17,7 @@ services:
       - ./data:/app/data
   ui:
     <<: *app
-    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
+    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false, --client.toolbarMode=minimal]
     environment:
       GATEWAY_URL: http://gateway:8090
     ports: ["127.0.0.1:8501:8501"]

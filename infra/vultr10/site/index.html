@@ -3,103 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MLOps Amazon Reviews</title>
+<title>Тональность отзывов Amazon</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6472; --line: #e2e5ea;
-    --accent: #2f6fde; --ok: #1f8a4c; --warn: #b26a00; --bad: #c0392b;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa3ae; --line: #2a3038;
-            --accent: #6ea0ff; --ok: #4cc27f; --warn: #f0a330; --bad: #ff6b5e; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 28px 16px 48px; }
-  h1 { font-size: 26px; margin: 0 0 4px; }
-  h2 { font-size: 17px; margin: 28px 0 10px; }
-  p.lead { color: var(--muted); margin: 0 0 18px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .card h3 { margin: 0 0 4px; font-size: 16px; }
-  .card p { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .links a { display: inline-block; margin: 2px 10px 2px 0; font-size: 14px; }
-  .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
-          border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
-  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
-          border-radius: 10px; overflow: hidden; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
-  th { border-top: none; color: var(--muted); font-weight: 600; }
-  td:first-child { white-space: nowrap; font-weight: 600; }
-  #status { font-size: 14px; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
-  @media (max-width: 520px) { td:first-child { white-space: normal; } }
+  body { max-width: 640px; margin: 40px auto; padding: 0 16px; color-scheme: light dark;
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 24px; margin: 0; }
+  .note { opacity: .65; margin: 4px 0 20px; }
+  .try { display: inline-block; padding: 8px 16px; border: 1px solid; border-radius: 6px; margin-bottom: 28px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid #8884; }
+  th { font-weight: 600; opacity: .65; }
+  td:first-child { width: 2em; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Amazon Reviews · анализ тональности</h1>
-  <p class="lead">MLOps-стенд на одном сервере Vultr (1 vCPU, 2 ГБ RAM): ClearML Server, Agent, Serving + Triton,
-    Streamlit, Prometheus, Alertmanager и Grafana. <span id="status">Статус развёртывания…</span></p>
+<h1>Тональность отзывов Amazon</h1>
+<p class="note" id="status">MLOps-проект на ClearML</p>
 
-  <div class="grid">
-    <div class="card">
-      <h3>ClearML <span class="pill">свой логин</span></h3>
-      <p>Данные, пайплайн, эксперименты, модели, отчёт, Serving.</p>
-      <div class="links">
-        <a data-clearml="/dashboard">Главная</a>
-        <a data-clearml="/datasets">Datasets</a>
-        <a data-clearml="/pipelines">Pipelines</a>
-        <a data-clearml="/projects">Эксперименты и модели</a>
-        <a data-clearml="/workers-and-queues/workers">Workers &amp; Queues</a>
-        <a data-clearml="/reports">Reports</a>
-      </div>
-    </div>
-    <div class="card">
-      <h3>Интерфейс модели</h3>
-      <p>Streamlit → FastAPI gateway → ClearML Serving → Triton.</p>
-      <div class="links">
-        <a href="/ui/">Streamlit</a>
-        <a href="/api/docs">API (Swagger)</a>
-      </div>
-    </div>
-    <div class="card">
-      <h3>Мониторинг</h3>
-      <p>RPS, ошибки, p95, качество на размеченных отзывах, алерты.</p>
-      <div class="links">
-        <a href="/grafana/">Grafana</a>
-        <a href="/prometheus/alerts">Prometheus</a>
-        <a href="/alertmanager/">Alertmanager</a>
-        <a href="/notifications">Доставленные уведомления</a>
-      </div>
-    </div>
-  </div>
+<a class="try" href="/ui/">Проверить отзыв</a>
 
-  <h2>Где смотреть критерии</h2>
-  <table>
-    <tr><th>Баллы</th><th>Что показано</th></tr>
-    <tr><td>4</td><td>ClearML в Docker Compose; трекинг экспериментов; датасет <b>Amazon reviews raw</b> (Amazon Review Polarity, как в учебном примере) версий 1.0 → 2.0 (Datasets, вкладка lineage).</td></tr>
-    <tr><td>5</td><td>ClearML Agent (очередь <code>cpu</code>, worker <code>vultr10-cpu-worker</code>); пайплайн <b>Amazon CPU pipeline</b>: prepare → blue / green → compare.</td></tr>
-    <tr><td>6</td><td>Обучение на подготовленном датасете на агенте; scalars, confusion matrix, таблицы предсказаний, модели в реестре; отчёт в Reports.</td></tr>
-    <tr><td>7</td><td>ClearML Serving: задача <b>Amazon Reviews CPU Serving</b> в проекте MLOps Amazon, Configuration → endpoints / canary (<code>sentiment/blue</code>, <code>sentiment/green</code>); <a href="/ui/">Streamlit</a> и <a href="/api/docs">API</a>.</td></tr>
-    <tr><td>8</td><td>Triton (ONNX Runtime, CPU) под управлением ClearML; стратегии blue-green и canary через router Serving.</td></tr>
-    <tr><td>9</td><td><a href="/grafana/">Grafana</a> / <a href="/prometheus/alerts">Prometheus</a>: RPS, ошибки, p95, macro-F1 на размеченных данных; алерты в <a href="/alertmanager/">Alertmanager</a> и <a href="/notifications">webhook</a>.</td></tr>
-  </table>
-</main>
+<table>
+  <tr><th></th><th>Критерий</th><th>Где смотреть</th></tr>
+  <tr><td>4</td><td>ClearML, версии датасета</td><td><a data-clearml="/datasets">Датасеты</a></td></tr>
+  <tr><td>5</td><td>Пайплайн на агенте</td><td><a data-clearml="/pipelines">Пайплайн</a>, <a data-clearml="/workers-and-queues/workers">агент</a></td></tr>
+  <tr><td>6</td><td>Обучение и сравнение моделей</td><td><a data-clearml="/projects">Эксперименты</a>, <a data-clearml="/reports">отчёт</a></td></tr>
+  <tr><td>7</td><td>Serving и интерфейс</td><td><a href="/ui/">Форма</a>, <a href="/api/docs">API</a></td></tr>
+  <tr><td>8</td><td>Triton, blue-green и canary</td><td><a data-clearml="/projects">Задача Serving</a> в проекте MLOps Amazon</td></tr>
+  <tr><td>9</td><td>Мониторинг и алерты</td><td><a href="/grafana/">Grafana</a>, <a href="/prometheus/alerts">алерты</a>, <a href="/notifications">уведомления</a></td></tr>
+</table>
+<p class="note">Ссылки на ClearML ведут на порт 8080, там свой логин.</p>
+
 <script>
-  // ClearML is served on port 8080 of the same host, with its own login.
   const clearml = location.protocol + "//" + location.hostname + ":8080";
   document.querySelectorAll("[data-clearml]").forEach(a => { a.href = clearml + a.dataset.clearml; });
   fetch("/status.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(s => {
+    if (!s || s.state === "done") return;
     const el = document.getElementById("status");
-    if (!s) { el.textContent = ""; return; }
-    if (s.state === "done") { el.innerHTML = '<span class="ok">Стенд развёрнут и проверен.</span>'; }
-    else if (s.state === "failed") { el.innerHTML = '<a class="bad" href="/status">Развёртывание остановилось с ошибкой</a>'; }
-    else { el.innerHTML = '<a class="warn" href="/status">Идёт развёртывание: шаг ' + s.step + ' из ' + s.total + '</a>'; }
+    el.innerHTML = s.state === "failed"
+      ? '<a href="/status">Развёртывание остановилось с ошибкой</a>'
+      : '<a href="/status">Идёт развёртывание: шаг ' + s.step + ' из ' + s.total + '</a>';
   }).catch(() => {});
 </script>
 </body>

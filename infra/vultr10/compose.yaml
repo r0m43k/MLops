@@ -262,7 +262,7 @@ services:
   ui:
     <<: *app
     command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501,
-              --server.baseUrlPath=ui, --server.headless=true, --browser.gatherUsageStats=false]
+              --server.baseUrlPath=ui, --server.headless=true, --browser.gatherUsageStats=false, --client.toolbarMode=minimal]
     environment:
       <<: *one-thread
       GATEWAY_URL: http://gateway:8090
