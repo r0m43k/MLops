@@ -119,3 +119,13 @@ def test_blank_text_rejected_before_upstream(tmp_path):
         pytest.fail("blank input must not reach serving")
     client = application(tmp_path, serving)
     assert client.post("/predict", json={"text": " \n "}).status_code == 422
+
+
+def test_docs_follow_reverse_proxy_prefix(tmp_path):
+    client = application(tmp_path, lambda request: httpx.Response(200, json=prediction()))
+    direct = client.get("/docs")
+    assert direct.status_code == 200 and "'/openapi.json'" in direct.text
+    proxied = client.get("/docs", headers={"X-Forwarded-Prefix": "/api"})
+    assert proxied.status_code == 200 and "'/api/openapi.json'" in proxied.text
+    assert client.get("/openapi.json", headers={"X-Forwarded-Prefix": "/api"}).json()["servers"] == [{"url": "/api"}]
+    assert client.post("/predict", json={"text": "ok"}, headers={"X-Forwarded-Prefix": "/api"}).status_code == 200

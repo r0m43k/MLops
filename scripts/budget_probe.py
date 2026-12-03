@@ -14,6 +14,8 @@ args = parser.parse_args()
 project = "mlops-amazon-" + args.profile
 required = {"redis", "mongo", "elasticsearch", "fileserver", "apiserver", "webserver", "triton", "inference",
             "gateway", "ui", "webhook", "prometheus", "alertmanager", "grafana"}
+if args.profile == "vultr10":
+    required.add("caddy")  # public entry
 
 
 def command(*args):

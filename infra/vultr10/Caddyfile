@@ -1,0 +1,86 @@
+# Public entry of the Vultr deployment (HTTP on the server's IPv4).
+#   :80   landing page, Streamlit, API docs, Grafana, Prometheus, Alertmanager and the alert log
+#         behind one HTTP basic-auth login: DEMO_USER / DEMO_PASSWORD from .env.
+#         /status (deployment progress) and /healthz are public and contain no secrets.
+#   :8080 ClearML Web UI with its own login: CLEARML_UI_USER / CLEARML_UI_PASSWORD from .env.
+# Separate origins keep the browser from sending the basic-auth header to the ClearML API.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+(upstream) {
+	reverse_proxy {args[0]} {
+		# Credentials stay at the edge; Grafana would otherwise try them as its own login.
+		header_up -Authorization
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	@protected not path /status /status.json /healthz
+	basic_auth @protected {
+		import /etc/caddy/secrets/users.caddy
+	}
+
+	handle /healthz {
+		respond "ok" 200
+	}
+	handle /status.json {
+		root * /srv/evidence
+		rewrite * /deploy-status.json
+		header Cache-Control "no-store"
+		file_server
+	}
+	handle /status {
+		root * /srv/site
+		rewrite * /status.html
+		file_server
+	}
+
+	# Streamlit (--server.baseUrlPath=ui) and Grafana (serve_from_sub_path) know their prefix.
+	redir /ui /ui/
+	handle /ui/* {
+		import upstream ui:8501
+	}
+	redir /grafana /grafana/
+	handle /grafana/* {
+		import upstream grafana:3000
+	}
+
+	# Prometheus and Alertmanager keep internal routes at / and render links with the prefix.
+	redir /prometheus /prometheus/
+	handle_path /prometheus/* {
+		import upstream prometheus:9090
+	}
+	redir /alertmanager /alertmanager/
+	handle_path /alertmanager/* {
+		import upstream alertmanager:9093
+	}
+
+	# FastAPI gateway: /api/docs, /api/predict, /api/metrics ...
+	redir /api /api/
+	handle_path /api/* {
+		reverse_proxy gateway:8090 {
+			header_up -Authorization
+			header_up X-Forwarded-Prefix /api
+		}
+	}
+
+	# Alertmanager webhook deliveries (read-only list).
+	handle /notifications {
+		import upstream webhook:8091
+	}
+
+	handle {
+		root * /srv/site
+		file_server
+	}
+}
+
+:8080 {
+	encode zstd gzip
+	reverse_proxy webserver:80
+}

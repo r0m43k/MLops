@@ -49,9 +49,28 @@ class DemoAlertRequest(BaseModel):
     duration_seconds: int = Field(default=60, ge=5, le=300)
 
 
+class ForwardedPrefix:
+    """Honour X-Forwarded-Prefix from the reverse proxy (Caddy serves this API under /api).
+
+    Only root_path changes, so /docs loads <prefix>/openapi.json; routing and direct
+    loopback requests without the header are unaffected.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            prefix = dict(scope.get("headers") or []).get(b"x-forwarded-prefix", b"").decode("latin-1").rstrip("/")
+            if prefix.startswith("/") and len(prefix) <= 64 and " " not in prefix:
+                scope = dict(scope, root_path=prefix)
+        await self.app(scope, receive, send)
+
+
 def create_app(serving_url=None, db_path=None, transport=None, demo_mode=None):
     """Factory allows HTTP transport injection in tests; never supplies a predictor."""
     app = FastAPI(title="Amazon sentiment gateway", version="1.0.0")
+    app.add_middleware(ForwardedPrefix)
     upstream = serving_url or os.environ.get("SERVING_URL", "http://serving:8080/serve/sentiment")
     database = Path(db_path or os.environ.get("QUALITY_DB", "data/quality.sqlite3"))
     enabled_demo = os.environ.get("DEMO_MODE", "false").lower() == "true" if demo_mode is None else demo_mode

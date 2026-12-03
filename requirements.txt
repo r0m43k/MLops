@@ -1,5 +1,7 @@
 clearml==1.18.0
 clearml-agent==1.9.3
+# The pinned Agent imports pkg_resources, removed by setuptools 82.
+setuptools==80.10.2
 scikit-learn==1.5.2
 numpy==1.26.4
 pandas==2.2.3

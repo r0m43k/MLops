@@ -1,124 +1,391 @@
-# Third file in this order: compose.yaml, infra/budget/compose.yaml, this file.
-# All 14 self-hosted services remain. These are individual caps, not a claim
-# that their sum fits physical RAM. The 2 GB server also needs 4 GiB swap.
-# Train with serving stopped; restore serving for the application/demo phase.
+# Vultr Cloud Compute vc2-1c-2gb ($10/month): 1 vCPU, 2 GB RAM, 55 GB SSD, Ubuntu 24.04 x86_64.
+# One self-contained Compose project with every component for criteria 4–9 plus a public entry.
+# Use it only through Makefile.vultr10 (it passes --project-directory . and --env-file .env).
+#
+# Public ports (Caddy): 80 = landing page, Streamlit, Grafana, Prometheus, Alertmanager, API docs
+# behind one HTTP basic-auth login; 8080 = ClearML Web UI with its own login.
+# Every other port is published on loopback only, for the host-side SDK, Agent and checks.
+#
+# Memory: limits are per-container ceilings, not reservations. The host needs zram + swap
+# (deploy/vultr/setup.sh configures both). Training runs with serving stopped (Makefile.vultr10).
 name: mlops-amazon-vultr10
 
-x-vultr10-log: &vultr10-log
+x-logging: &logging
   driver: json-file
   options:
     max-size: 5m
     max-file: "2"
 
-services:
-  redis:
-    mem_limit: 64m
-    memswap_limit: 128m
-    cpus: 0.10
-    logging: *vultr10-log
-  mongo:
-    command: [--wiredTigerCacheSizeGB, "0.25", --setParameter, internalQueryMaxBlockingSortMemoryUsageBytes=33554432]
-    mem_limit: 384m
-    memswap_limit: 768m
-    cpus: 0.50
-    logging: *vultr10-log
-  elasticsearch:
-    environment:
-      ES_JAVA_OPTS: -Xms256m -Xmx256m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=64m
-      node.processors: "1"
-      xpack.ml.enabled: "false"
-      ingest.geoip.downloader.enabled: "false"
-    mem_limit: 512m
-    memswap_limit: 1g
-    cpus: 1.0
-    logging: *vultr10-log
-  fileserver:
-    mem_limit: 128m
-    memswap_limit: 256m
-    cpus: 0.25
-    logging: *vultr10-log
-  apiserver:
-    environment:
-      CLEARML_GUNICORN_WORKERS: "1"
-      CLEARML_GUNICORN_CMD_ARGS: --threads 1
-    mem_limit: 384m
-    memswap_limit: 768m
-    cpus: 0.75
-    logging: *vultr10-log
-  webserver:
-    mem_limit: 64m
-    memswap_limit: 128m
-    cpus: 0.10
-    logging: *vultr10-log
+x-clearml: &clearml
+  image: allegroai/clearml:2.0.0
+  platform: linux/amd64
+  restart: unless-stopped
+  logging: *logging
+  volumes:
+    - clearml_logs:/var/log/clearml
+    - clearml_files:/mnt/fileserver
+    - ./infra/secrets:/opt/clearml/config:ro
 
-  triton:
+x-one-thread: &one-thread
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  NUMEXPR_NUM_THREADS: "1"
+
+x-serving-env: &serving-env
+  <<: *one-thread
+  CLEARML_WEB_HOST: http://webserver:80
+  CLEARML_API_HOST: http://apiserver:8008
+  CLEARML_FILES_HOST: http://fileserver:8081
+  CLEARML_API_ACCESS_KEY: ${CLEARML_API_ACCESS_KEY:?run make -f Makefile.vultr10 bootstrap}
+  CLEARML_API_SECRET_KEY: ${CLEARML_API_SECRET_KEY:?run make -f Makefile.vultr10 bootstrap}
+  CLEARML_SERVING_TASK_ID: ${CLEARML_SERVING_TASK_ID:-}
+  CLEARML_BKG_THREAD_REPORT: "1"
+  CLEARML_CONFIG_FILE: /etc/clearml-serving.conf
+
+x-app: &app
+  image: mlops-amazon-vultr10-apps:1.0.0
+  build:
+    context: .
+    dockerfile: services/Dockerfile
+  restart: unless-stopped
+  logging: *logging
+  pids_limit: 128
+
+services:
+  # ---------------------------------------------------------------- ClearML Server
+  redis:
+    image: redis:7.4.2
+    restart: unless-stopped
+    logging: *logging
+    volumes: [redis_data:/data]
+    mem_limit: 64m
+    memswap_limit: 128m
+
+  mongo:
+    image: mongo:6.0.19
+    restart: unless-stopped
+    logging: *logging
+    # Without an explicit cache WiredTiger sizes itself from host RAM.
+    command: [--wiredTigerCacheSizeGB, "0.25", --setParameter, internalQueryMaxBlockingSortMemoryUsageBytes=196100200]
+    volumes: [mongo_data:/data/db, mongo_config:/data/configdb]
+    mem_limit: 384m
+    memswap_limit: 768m
+
+  elasticsearch:
+    image: elasticsearch:8.17.0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      discovery.type: single-node
+      cluster.name: clearml
+      node.name: clearml
+      node.processors: "1"
+      bootstrap.memory_lock: "false"
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      xpack.watcher.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+      ES_JAVA_OPTS: -Xms256m -Xmx256m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m
+      cluster.routing.allocation.disk.watermark.low: 500mb
+      cluster.routing.allocation.disk.watermark.high: 500mb
+      cluster.routing.allocation.disk.watermark.flood_stage: 500mb
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    volumes: [elastic_data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
     mem_limit: 640m
     memswap_limit: 1280m
-    cpus: 1.0
-    logging: *vultr10-log
-    volumes:
-      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
-  inference:
-    image: mlops-amazon-vultr10-inference:1.0.0
-    mem_limit: 384m
-    memswap_limit: 768m
-    cpus: 0.75
-    logging: *vultr10-log
-    volumes:
-      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
 
-  gateway:
-    image: mlops-amazon-vultr10-apps:1.0.0
-    mem_limit: 96m
-    memswap_limit: 192m
-    cpus: 0.25
-    logging: *vultr10-log
-  ui:
-    image: mlops-amazon-vultr10-apps:1.0.0
+  fileserver:
+    <<: *clearml
+    command: [fileserver]
+    environment:
+      CLEARML__fileserver__delete__allow_batch: "true"
+    ports: ["127.0.0.1:8081:8081"]
     mem_limit: 160m
     memswap_limit: 320m
-    cpus: 0.25
-    logging: *vultr10-log
-  webhook:
-    image: mlops-amazon-vultr10-apps:1.0.0
+
+  apiserver:
+    <<: *clearml
+    command: [apiserver]
+    depends_on:
+      redis: {condition: service_started}
+      mongo: {condition: service_started}
+      fileserver: {condition: service_started}
+      elasticsearch: {condition: service_healthy}
+    environment:
+      CLEARML_ELASTIC_SERVICE_HOST: elasticsearch
+      CLEARML_ELASTIC_SERVICE_PORT: 9200
+      CLEARML_MONGODB_SERVICE_HOST: mongo
+      CLEARML_MONGODB_SERVICE_PORT: 27017
+      CLEARML_REDIS_SERVICE_HOST: redis
+      CLEARML_REDIS_SERVICE_PORT: 6379
+      CLEARML_SERVER_DEPLOYMENT_TYPE: linux
+      CLEARML__apiserver__pre_populate__enabled: "false"
+      CLEARML__secure__credentials__services_agent__user_key: ${CLEARML_API_ACCESS_KEY:?run make -f Makefile.vultr10 bootstrap}
+      CLEARML__secure__credentials__services_agent__user_secret: ${CLEARML_API_SECRET_KEY:?run make -f Makefile.vultr10 bootstrap}
+      # One process (the default is 8 workers); threads keep the Web UI responsive.
+      CLEARML_USE_GUNICORN: "1"
+      CLEARML_GUNICORN_WORKERS: "1"
+      CLEARML_GUNICORN_CMD_ARGS: --threads 4
+    ports: ["127.0.0.1:8008:8008"]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:8008/debug.ping >/dev/null"]
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
+    mem_limit: 448m
+    memswap_limit: 896m
+
+  webserver:
+    <<: *clearml
+    command: [webserver]
+    depends_on: [apiserver]
+    environment:
+      # Values are parsed as JSON by the image entrypoint, hence the inner quotes.
+      # The browser reaches the API and fileserver only through this origin's /api and /files
+      # proxies, so 8008/8081 stay private. Artifact URLs registered by the host SDK start with
+      # http://localhost:8081 and are rewritten to /files/... by the UI.
+      WEBSERVER__apiBaseUrl: '"/api"'
+      WEBSERVER__fileBaseUrl: '"http://localhost:8081"'
+      WEBSERVER__useFilesProxy: "true"
+      # No onboarding tips modal over the pages a reviewer opens.
+      WEBSERVER__displayTips: "false"
     mem_limit: 64m
     memswap_limit: 128m
-    cpus: 0.10
-    logging: *vultr10-log
-  prometheus:
-    command:
-      - --config.file=/etc/prometheus/prometheus.yaml
-      - --storage.tsdb.retention.time=6h
-      - --storage.tsdb.retention.size=128MB
-      - --query.max-concurrency=1
+
+  # ---------------------------------------------------------------- ClearML Serving + Triton
+  triton:
+    # Same Triton 2.25 / ONNX Runtime / ClearML helper as the pinned upstream image,
+    # reduced from 17.5 GB to the CPU ONNX backend (services/serving/Dockerfile.triton-compact).
+    image: mlops-amazon-triton-compact:1.0.0
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: services/serving/Dockerfile.triton-compact
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: [/usr/bin/python3, /opt/mlops/triton_launcher.py]
     environment:
-      GOMAXPROCS: "1"
-      GOMEMLIMIT: 72MiB
-    mem_limit: 96m
-    memswap_limit: 192m
-    cpus: 0.15
-    logging: *vultr10-log
+      <<: *serving-env
+      # Minutes: ClearML is polled every 6 s for model/router changes.
+      CLEARML_TRITON_POLL_FREQ: "0.1"
+      CLEARML_TRITON_METRIC_FREQ: "0.5"
+      CLEARML_TRITON_HELPER_ARGS: --t-log-verbose 0 --t-pinned-memory-pool-byte-size 0 --t-http-thread-count 1 --t-grpc-infer-allocation-pool-size 2
+    ports:
+      - 127.0.0.1:8000:8000
+      - 127.0.0.1:8001:8001
+      - 127.0.0.1:8002:8002
+    depends_on:
+      apiserver: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8000/v2/health/ready]
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
     volumes:
-      - ./infra/vultr10/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
-  alertmanager:
+      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
+      - ./services/serving/triton_launcher.py:/opt/mlops/triton_launcher.py:ro
+      - triton_cache:/root/.clearml
+      - triton_models:/models
+    mem_limit: 512m
+    memswap_limit: 1g
+
+  inference:
+    image: mlops-amazon-vultr10-inference:1.0.0
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: services/serving/Dockerfile.inference
+    restart: unless-stopped
+    logging: *logging
     environment:
-      GOMAXPROCS: "1"
-      GOMEMLIMIT: 36MiB
-    mem_limit: 48m
-    memswap_limit: 96m
-    cpus: 0.10
-    logging: *vultr10-log
-  grafana:
+      <<: *serving-env
+      CLEARML_SERVING_PORT: "8080"
+      CLEARML_SERVING_POLL_FREQ: "0.1"
+      # Empty values select the image's single Uvicorn worker.
+      CLEARML_SERVING_NUM_PROCESS: ""
+      CLEARML_USE_GUNICORN: ""
+      CLEARML_DEFAULT_TRITON_GRPC_ADDR: triton:8001
+      CLEARML_DEFAULT_BASE_SERVE_URL: http://inference:8080/serve
+      CLEARML_ENABLE_ENDPOINT_TELEMETRY: "0"
+      UVICORN_LOG_LEVEL: warning
+    ports: ["127.0.0.1:8082:8080"]
+    depends_on:
+      triton: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/openapi.json', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
+    volumes:
+      - ./infra/vultr10/serving-clearml.conf:/etc/clearml-serving.conf:ro
+      - inference_cache:/root/.clearml
+    mem_limit: 448m
+    memswap_limit: 896m
+
+  # ---------------------------------------------------------------- Application
+  gateway:
+    <<: *app
     environment:
-      GOMAXPROCS: "1"
-      GOMEMLIMIT: 96MiB
+      <<: *one-thread
+      SERVING_URL: http://inference:8080/serve/sentiment
+      QUALITY_DB: /app/data/quality.sqlite3
+      DEMO_MODE: ${DEMO_MODE:-true}
+    ports: ["127.0.0.1:8090:8090"]
+    volumes: [./data:/app/data]
+    depends_on:
+      inference: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+      start_interval: 5s
     mem_limit: 128m
     memswap_limit: 256m
-    cpus: 0.25
-    logging: *vultr10-log
 
-# Named volumes inherit the mlops-amazon-vultr10 project prefix. The budget
-# overlay's explicit network name must also be replaced to isolate this stack.
-networks:
-  default:
-    name: mlops-amazon-vultr10_local
+  ui:
+    <<: *app
+    command: [streamlit, run, services/ui.py, --server.address=0.0.0.0, --server.port=8501,
+              --server.baseUrlPath=ui, --server.headless=true, --browser.gatherUsageStats=false]
+    environment:
+      <<: *one-thread
+      GATEWAY_URL: http://gateway:8090
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on:
+      gateway: {condition: service_healthy}
+    volumes: [./evidence:/app/evidence]
+    mem_limit: 192m
+    memswap_limit: 384m
+
+  webhook:
+    <<: *app
+    command: [uvicorn, services.webhook:app, --host, 0.0.0.0, --port, "8091", --log-level, warning]
+    environment:
+      NOTIFICATIONS_LOG: /app/evidence/notifications.jsonl
+    ports: ["127.0.0.1:8091:8091"]
+    volumes: [./evidence:/app/evidence]
+    mem_limit: 96m
+    memswap_limit: 192m
+
+  # ---------------------------------------------------------------- Monitoring
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.retention.time=3d
+      - --storage.tsdb.retention.size=512MB
+      # Served publicly under /prometheus/ (Caddy strips the prefix); internal routes stay at /.
+      - --web.external-url=http://${PUBLIC_HOST:-localhost}/prometheus/
+      - --web.route-prefix=/
+      - --query.max-concurrency=2
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 100MiB
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infra/vultr10/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./infra/monitoring/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 160m
+    memswap_limit: 320m
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yaml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://${PUBLIC_HOST:-localhost}/alertmanager/
+      - --web.route-prefix=/
+      # Single instance: no gossip cluster listener.
+      - --cluster.listen-address=
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 40MiB
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./infra/monitoring/alertmanager.yaml:/etc/alertmanager/alertmanager.yaml:ro
+      - alertmanager_data:/alertmanager
+    mem_limit: 64m
+    memswap_limit: 128m
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SERVER_ROOT_URL: http://${PUBLIC_HOST:-localhost}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # Read-only anonymous viewer; the public route is already behind Caddy basic auth.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sentiment.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 110MiB
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 192m
+    memswap_limit: 384m
+
+  # ---------------------------------------------------------------- Public entry
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - ${PUBLIC_BIND:-0.0.0.0}:80:80
+      - ${PUBLIC_BIND:-0.0.0.0}:8080:8080
+    volumes:
+      - ./infra/vultr10/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/vultr10/site:/srv/site:ro
+      - ./infra/caddy-secrets:/etc/caddy/secrets:ro
+      - ./evidence:/srv/evidence:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 64m
+    memswap_limit: 128m
+
+volumes:
+  clearml_logs:
+  clearml_files:
+  redis_data:
+  mongo_data:
+  mongo_config:
+  elastic_data:
+  triton_cache:
+  triton_models:
+  inference_cache:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:
+  caddy_data:
+  caddy_config:

@@ -13,3 +13,5 @@ evidence/pids.json
 evidence/*.pid
 evidence/*command*.txt
 .DS_Store
+infra/caddy-secrets/
+evidence/deploy-status.json

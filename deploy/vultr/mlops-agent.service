@@ -1,0 +1,25 @@
+# Installed by deploy/vultr/setup.sh (placeholders @APP_DIR@ and @APP_USER@ are replaced).
+# ClearML Agent listening on queue "cpu"; it runs every pipeline step and reproduction task.
+[Unit]
+Description=ClearML Agent (queue cpu) for MLOps Amazon Reviews
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+Group=@APP_USER@
+WorkingDirectory=@APP_DIR@
+Environment=PYTHONUNBUFFERED=1
+# Waits for the ClearML API (up to MLOPS_READY_TIMEOUT seconds) after a reboot.
+ExecStartPre=@APP_DIR@/.venv/bin/python @APP_DIR@/scripts/ops.py wait-server
+ExecStart=@APP_DIR@/.venv/bin/python @APP_DIR@/scripts/agent.py --foreground
+Restart=always
+RestartSec=15
+TimeoutStartSec=1200
+TimeoutStopSec=60
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

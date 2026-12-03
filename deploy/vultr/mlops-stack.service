@@ -1,0 +1,20 @@
+# Installed by deploy/vultr/setup.sh (placeholders @APP_DIR@ and @APP_USER@ are replaced).
+# After a reboot, start the containers in dependency order (healthchecks gate each stage)
+# instead of relying on Docker restarting them all at once on a single CPU.
+[Unit]
+Description=MLOps Amazon Reviews containers (Docker Compose)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=@APP_USER@
+Group=@APP_USER@
+WorkingDirectory=@APP_DIR@
+ExecStart=/usr/bin/docker compose --project-directory @APP_DIR@ --env-file @APP_DIR@/.env -f @APP_DIR@/infra/vultr10/compose.yaml up -d --no-build --wait --wait-timeout 1500
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

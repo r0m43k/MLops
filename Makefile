@@ -5,6 +5,9 @@ SERVING_SERVICES ?=
 BOOTSTRAP_TEMPLATE ?= .env.example
 BOOTSTRAP_PROFILE_ARGS ?=
 MAKE_SUBFILE ?=
+APP_SERVICES ?= gateway ui webhook prometheus alertmanager grafana
+# Server profiles pre-build images once and start with --no-build.
+UP_FLAGS ?= --build
 DC := docker compose --project-directory . -f compose.yaml -f infra/apps.compose.yaml -f infra/monitoring/compose.yaml
 DS := docker compose --env-file .env -p mlops-amazon-serving -f infra/serving.compose.yaml
 VERSION ?= green
@@ -12,14 +15,16 @@ GREEN ?= 0.1
 QUALITY_SEED ?= 42
 LOAD_REQUESTS ?= 200
 LOAD_CONCURRENCY ?= 4
-.PHONY: bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start snapshot all
+.PHONY: test-env bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start snapshot all
 
 bootstrap:
 	python3 scripts/bootstrap.py --template $(BOOTSTRAP_TEMPLATE) $(BOOTSTRAP_PROFILE_ARGS)
 	test -d .venv || python3 -m venv .venv
-	$(PY) -m pip install --timeout 120 -r requirements.txt -r requirements-serving.txt
+	$(PY) -m pip install --timeout 120 --progress-bar off -r requirements.txt -r requirements-serving.txt
+
+test-env:
 	test -d .venv-services || python3 -m venv .venv-services
-	.venv-services/bin/python -m pip install --timeout 120 -r requirements-test.txt
+	.venv-services/bin/python -m pip install --timeout 120 --progress-bar off -r requirements-test.txt
 
 fetch:
 	$(PY) scripts/fetch_data.py
@@ -46,16 +51,16 @@ serving-register:
 	$(PY) scripts/deploy_serving.py release --strategy blue-green --green-weight 0
 
 serving-up:
-	$(DS) up -d --build $(SERVING_SERVICES)
+	$(DS) up -d $(UP_FLAGS) $(SERVING_SERVICES)
 
 app-up:
-	$(DC) up -d --build gateway ui webhook prometheus alertmanager grafana
+	$(DC) up -d $(UP_FLAGS) $(APP_SERVICES)
 	$(PY) scripts/ops.py wait-app
 
 report:
 	$(PY) scripts/report.py
 
-test:
+test: test-env
 	$(PY) -m pytest tests/test_data.py tests/test_bootstrap.py tests/test_ops_readiness.py -q
 	.venv-services/bin/python -m pytest tests/test_gateway.py -q
 

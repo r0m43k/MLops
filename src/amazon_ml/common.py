@@ -33,6 +33,22 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False))
 
 
+def agent_unit():
+    """systemd unit of the Agent on a server deployment (empty on the Mac profile)."""
+    return os.getenv("MLOPS_AGENT_UNIT", "").strip()
+
+
+def agent_unit_active(unit):
+    return subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+
+
+def agent_unit_control(action, unit):
+    """deploy/vultr/setup.sh grants the project user exactly these sudo rules."""
+    result = subprocess.run(["sudo", "-n", "systemctl", action, unit])
+    if result.returncode:
+        raise SystemExit(f"Could not {action} {unit}; run: sudo systemctl {action} {unit}")
+
+
 def is_project_agent(pid):
     """A stale pidfile must not match or terminate an unrelated process."""
     result = subprocess.run(["ps", "-p", str(pid), "-o", "command="],

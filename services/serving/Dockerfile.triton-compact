@@ -1,0 +1,16 @@
+# Retain the tested ClearML helper / Triton 2.25.0 / ONNX Runtime versions.
+# Only the CPU ONNX backend and its native dependency closure reach the result.
+FROM --platform=linux/amd64 allegroai/clearml-serving-triton:1.3.2@sha256:61c03c6e442acce4c704107910ac1ff99552d8352621ca5b8c76e832d3d86752 AS source
+COPY services/serving/collect_triton_runtime.py /tmp/collect_triton_runtime.py
+RUN python3 /tmp/collect_triton_runtime.py /runtime
+
+FROM scratch
+COPY --from=source /runtime/ /
+COPY services/serving/triton_launcher.py /opt/mlops/triton_launcher.py
+ENV PATH=/opt/tritonserver/bin:/usr/local/bin:/usr/bin:/bin \
+    LD_LIBRARY_PATH=/opt/tritonserver/lib:/opt/tritonserver/backends/onnxruntime:/usr/local/cuda/targets/x86_64-linux/lib \
+    PYTHONPATH=/root/clearml HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+WORKDIR /root/clearml
+EXPOSE 8000 8001 8002
+ENTRYPOINT ["/usr/bin/python3", "/opt/mlops/triton_launcher.py"]

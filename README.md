@@ -2,9 +2,17 @@
 
 Локальный CPU-проект для курса [MLOps for DevOps](https://mlops-for-devops-a2bd39.gitlab.io/), основанный на подходах [учебного примера](https://github.com/levkovalenko/ya.camp.2025-clearml). Модель классифицирует **английские** отзывы. Оценка 10 зависит также от самостоятельных ответов на защите; наличие кода не подтверждает этот уровень.
 
-Код: [r0m43k/MLops](https://github.com/r0m43k/MLops). **Сдача: GitHub с кодом + созвон с демонстрацией локального стенда; YC не требуется.** [Порядок сдачи и сообщение преподавателю](docs/submission.md).
+Код: [r0m43k/MLops](https://github.com/r0m43k/MLops). **Сдача: доступ преподавателя к стенду на Vultr + GitHub с кодом**; локальный стенд на Mac — запасной вариант для созвона. [Порядок сдачи и сообщение преподавателю](docs/submission.md).
 
-Для выбранного Vultr подготовлен [профиль тарифа $10 в месяц](docs/vultr10.md): **1 vCPU, 2 ГБ RAM, 55 ГБ SSD и 4 ГиБ swap**, все компоненты 4–9 на одной ВМ, обучение с временной остановкой инференса. Команды — `Makefile.vultr10`; возможные налоги и дополнения оплачиваются сверх базового тарифа. Есть также [профиль для ВМ с 8 ГБ](docs/budget.md). Развёртывание проекта на внешнем VPS проверяется отдельно от локальных прогонов.
+### Облачный стенд: Vultr за $10
+
+Все компоненты 4–9 работают на одном сервере **Vultr Cloud Compute: 1 vCPU, 2 ГБ RAM, 55 ГБ SSD, $10 в месяц** (Ubuntu 24.04). Установка выполняется одной командой и занимает 40–60 минут:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/r0m43k/MLops/main/deploy/vultr/setup.sh | bash
+```
+
+Преподаватель открывает по HTTP с логином: ClearML — `http://IP:8080`; Streamlit, API, Grafana, Prometheus и Alertmanager — `http://IP/`. Чтобы стек поместился в 2 ГБ, Triton ужат с 17,5 ГБ до 250 МБ (только CPU ONNX backend). Сервер использует zram и swap, вычисления ограничены одним потоком, обучение идёт при временно остановленном inference. Пошагово: [docs/vultr10.md](docs/vultr10.md), команды — `Makefile.vultr10`. Есть также [профиль для ВМ с 8 ГБ](docs/budget.md).
 
 Для первой установки: `git clone https://github.com/r0m43k/MLops.git`, `cd MLops`, затем команды раздела «Сборка с нуля». Для уже собранного стенда на этом Mac — команды ниже. ID в `docs/results.md` относятся к проверенному локальному запуску; новый запуск создаст собственные ID.
 
@@ -141,6 +149,6 @@ make start      # восстанавливает сервисы и Agent; вер
 make verify
 ```
 
-Не используйте `down -v`: в Docker volumes находятся ClearML DB/Fileserver и Prometheus. Локальные `.env`, `evidence/state.json`, `data/` и volumes нужно сохранять вместе со стендом; они не входят в Git. Для защиты с этого Mac перенос не требуется. Linux-перенос и ограничение `host.docker.internal` описаны в [совместимости](docs/triton-compatibility.md); он не заявлен как проверенный.
+Не используйте `down -v`: в Docker volumes находятся ClearML DB/Fileserver и Prometheus. Локальные `.env`, `evidence/state.json`, `data/` и volumes нужно сохранять вместе со стендом; они не входят в Git. Для защиты с этого Mac перенос не требуется. Развёртывание на Linux-сервере — [docs/vultr10.md](docs/vultr10.md).
 
 Перед созвоном: выполните `make start`, `make verify`, свежие load/quality и alert; откройте вкладки выше; пройдите сценарий и пробную защиту. Логин нужен только в локальном ClearML UI; новых ключей и платных ресурсов не требуется.

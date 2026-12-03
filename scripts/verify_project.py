@@ -47,11 +47,48 @@ for version in ("blue", "green"):
 checks["parity"] = parity
 assert (ROOT / "evidence/ui-flow.json").exists()
 checks["ui"] = json.loads((ROOT / "evidence/ui-flow.json").read_text())
+grafana = os.getenv("GRAFANA_URL", "http://localhost:3000").rstrip("/")
 for service, url in {"prometheus": "http://localhost:9090/-/ready", "alertmanager": "http://localhost:9093/-/ready",
-                      "grafana": "http://localhost:3000/api/health"}.items():
+                      "grafana": grafana + "/api/health"}.items():
     with urllib.request.urlopen(url, timeout=5) as response:
         assert response.status == 200
     checks[service] = 200
+if os.getenv("PUBLIC_HOST") is not None:
+    # Server profile: exercise the routes a remote reviewer uses, through Caddy.
+    import base64
+    import urllib.error
+
+    def public(url, authorized=True, headers=None):
+        request = urllib.request.Request(url, headers=headers or {})
+        if authorized:
+            token = base64.b64encode(f"{os.environ['DEMO_USER']}:{os.environ['DEMO_PASSWORD']}".encode()).decode()
+            request.add_header("Authorization", "Basic " + token)
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, b""
+
+    assert public("http://localhost/", authorized=False)[0] == 401, "Landing page must require basic auth"
+    routes = {"/": "landing", "/ui/_stcore/health": "streamlit", "/api/health": "gateway",
+              "/grafana/api/health": "grafana", "/prometheus/-/ready": "prometheus",
+              "/alertmanager/-/ready": "alertmanager", "/notifications": "webhook"}
+    for path, name in routes.items():
+        status, _ = public("http://localhost" + path)
+        assert status == 200, (name, path, status)
+    webapp = json.loads(public("http://localhost:8080/configuration.json", authorized=False)[1])
+    assert webapp.get("apiBaseUrl") == "/api", webapp
+    assert public("http://localhost:8080/api/debug.ping", authorized=False)[0] == 200
+    # The Web UI rewrites registered http://localhost:8081/... URLs to /files/... on its own origin
+    # and sends the session cookie; the ClearML 2.0 fileserver rejects anonymous downloads.
+    model_url = InputModel(model_id=state["models"][state["chosen_version"]]["model_id"]).url
+    proxied = model_url.replace("http://localhost:8081", "http://localhost:8080/files", 1)
+    assert public(proxied, authorized=False)[0] == 401, "Model files must not be public"
+    session_cookie = {"Cookie": "clearml_token_basic=" + Session().token}
+    assert public(proxied, authorized=False, headers=session_cookie)[0] == 200, proxied
+    checks["public_entry"] = {"basic_auth_required": True, "routes": sorted(routes),
+                              "clearml_api_via_webserver": True,
+                              "model_file_via_files_proxy": "401 anonymous, 200 with ClearML session"}
 with urllib.request.urlopen("http://localhost:8091/notifications", timeout=5) as response:
     notifications = json.load(response)
 delivered = {}

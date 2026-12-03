@@ -1,31 +1,37 @@
-# Full self-hosted stack on one small Linux server, with staged CPU training.
+# Vultr Cloud Compute $10/month (vc2-1c-2gb): 1 vCPU, 2 GB RAM, 55 GB SSD, Ubuntu 24.04 x86_64.
+# The whole project on one server: ClearML Server + Agent + Serving + Triton + Streamlit +
+# Prometheus/Alertmanager/Grafana, published through Caddy (see docs/vultr10.md).
+# First deployment on a fresh server: sudo bash deploy/vultr/setup.sh (it calls these targets).
 .DEFAULT_GOAL := vultr10-help
 include Makefile
 
 BOOTSTRAP_TEMPLATE := .env.vultr10.example
-BOOTSTRAP_PROFILE_ARGS := --require-profile vultr10
+BOOTSTRAP_PROFILE_ARGS := --require-profile vultr10 $(addprefix --set ,$(BOOTSTRAP_SET))
 MAKE_SUBFILE := -f Makefile.vultr10
-DC := docker compose --project-directory . --env-file .env -p mlops-amazon-vultr10 -f compose.yaml -f infra/budget/compose.yaml -f infra/vultr10/compose.yaml
+DC := docker compose --project-directory . --env-file .env -f infra/vultr10/compose.yaml
 DS := $(DC)
 CORE_DC := $(DC)
 CORE_SERVICES := redis mongo elasticsearch fileserver apiserver webserver
 SERVING_SERVICES := triton inference
+APP_SERVICES := gateway ui webhook prometheus alertmanager grafana caddy
+UP_FLAGS := --no-build
 LOAD_CONCURRENCY := 1
+TRITON_IMAGE := mlops-amazon-triton-compact:1.0.0
 export OMP_NUM_THREADS := 1
 export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
-export VECLIB_MAXIMUM_THREADS := 1
 
 # Even make -j must finish each memory-intensive phase before starting the next.
 .NOTPARALLEL:
-.PHONY: vultr10-help vultr10-config vultr10-env-check vultr10-host-check vultr10-stop-serving vultr10-resume-serving vultr10-probe
+.PHONY: vultr10-help vultr10-config vultr10-env-check images caddy-auth public-up wait-alerts \
+        vultr10-stop-serving vultr10-resume-serving vultr10-probe deploy-app urls
 
 vultr10-help:
-	@echo 'Target: one Linux amd64 Vultr server, 1 vCPU / 2 GB RAM / 55 GB disk, with 4 GiB swap.'
-	@echo 'Fresh checkout: make -f Makefile.vultr10 bootstrap vultr10-host-check fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report'
-	@echo 'Then: make -f Makefile.vultr10 verify load quality vultr10-probe'
-	@echo 'pipeline stops gateway, UI, Triton and inference; restore them with vultr10-resume-serving.'
+	@echo 'Vultr vc2-1c-2gb ($$10): 1 vCPU / 2 GB RAM / 55 GB SSD. Guide: docs/vultr10.md'
+	@echo 'Fresh server (as root):  bash deploy/vultr/setup.sh'
+	@echo 'Daily use:               make -f Makefile.vultr10 status | verify | stop | start | urls'
+	@echo 'Retrain:                 make -f Makefile.vultr10 pipeline serving-register vultr10-resume-serving report'
 
 vultr10-config:
 	$(DC) config --quiet
@@ -33,13 +39,29 @@ vultr10-config:
 vultr10-env-check:
 	python3 scripts/budget_check.py --profile vultr10
 
-vultr10-host-check:
-	python3 scripts/budget_check.py --profile vultr10 --host
+server-up agent ingest pipeline serving-init serving-register serving-up app-up report verify status release canary rollback load quality alert-demo wait-alerts reproduce stop start images caddy-auth public-up urls vultr10-config vultr10-stop-serving vultr10-resume-serving vultr10-probe: vultr10-env-check
 
-server-up agent ingest pipeline serving-init serving-register serving-up app-up report verify status release canary rollback load quality alert-demo reproduce stop start vultr10-config vultr10-stop-serving vultr10-resume-serving vultr10-probe: vultr10-env-check
+# Pull and build everything before the stack starts, so downloads, layer extraction and
+# builds never compete with running services for 2 GB of RAM. The compact Triton image is
+# built once from the pinned 17.5 GB upstream image; the build cache is dropped afterwards.
+images:
+	$(DC) pull --ignore-buildable --quiet
+	docker image inspect $(TRITON_IMAGE) >/dev/null 2>&1 || $(DC) build triton
+	$(DC) build inference gateway
+	docker builder prune --all --force
+	docker image prune --force
 
-# Free serving memory before every pipeline run. ClearML, Agent, datasets and
-# monitoring stay local; serving is restored explicitly after successful work.
+caddy-auth:
+	python3 scripts/caddy_auth.py
+
+public-up: caddy-auth
+	$(DC) up -d --no-build caddy
+
+wait-alerts:
+	$(PY) scripts/ops.py wait-alerts
+
+# Free serving memory before every training run. ClearML, Agent, datasets and
+# monitoring keep running; serving is restored explicitly after successful work.
 pipeline reproduce: vultr10-stop-serving
 
 vultr10-stop-serving:
@@ -49,3 +71,11 @@ vultr10-resume-serving: serving-up app-up
 
 vultr10-probe:
 	$(PY) scripts/budget_probe.py --profile vultr10
+
+# Everything after bootstrap, in order (setup.sh runs the same steps one by one).
+deploy-app: fetch images public-up server-up agent ingest pipeline serving-init serving-register serving-up app-up
+	$(MAKE) $(MAKE_SUBFILE) release VERSION=green
+	$(MAKE) $(MAKE_SUBFILE) report load quality alert-demo wait-alerts verify
+
+urls:
+	@$(PY) scripts/ops.py urls
