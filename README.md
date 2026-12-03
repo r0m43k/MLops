@@ -58,7 +58,7 @@ make quality QUALITY_SEED=43
 | Prometheus / Alertmanager | http://localhost:9090 / http://localhost:9093 |
 | Доставленные уведомления | http://localhost:8091/notifications и `evidence/notifications.jsonl` |
 
-`scripts/deploy_serving.py` запускается через `.venv/bin/python`. Credentials остаются в `.env`; `bootstrap` создаёт из них игнорируемую конфигурацию `infra/secrets/`. Порты опубликованы только на loopback. Удалённого размещения и публикации репозитория не выполнялось.
+`scripts/deploy_serving.py` запускается через `.venv/bin/python`. Credentials остаются в `.env`; `bootstrap` создаёт из них игнорируемую конфигурацию `infra/secrets/`. Порты опубликованы только на loopback. Код опубликован в GitHub с сохранением истории экспериментов; сервисы пока работают локально.
 
 ## Критерии и доказательства
 
