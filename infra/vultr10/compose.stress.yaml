@@ -3,7 +3,6 @@
 x-stress: &stress
   cgroup_parent: /mlops-vultr10-test
   cpuset: "0"
-  memswap_limit: -1
 services:
   redis: {<<: *stress}
   mongo: {<<: *stress}

@@ -41,16 +41,27 @@ elif args.command == "quality-file":
     print("Ground truth: frozen test ratings mapped to labels; prepared Dataset", state_read()["prepared_dataset_id"])
 elif args.command.startswith("wait-"):
     url = "http://localhost:8008/debug.ping" if args.command == "wait-server" else "http://localhost:8090/ready"
+    urls = [url]
+    if args.command == "wait-app" and os.getenv("MLOPS_PROFILE") == "vultr10":
+        # On one CPU, inference can be ready minutes before Grafana finishes
+        # its cold start. start must await every interface used by verify.
+        urls += ["http://localhost:8501/_stcore/health", "http://localhost:9090/-/ready",
+                 "http://localhost:9093/-/ready", "http://localhost:3000/api/health",
+                 "http://localhost:8091/health"]
     deadline = time.monotonic() + int(os.getenv("MLOPS_READY_TIMEOUT", "180"))
     while True:
-        try:
-            if get(url) == 200:
-                print("Ready", url)
-                break
-        except Exception:
-            pass
+        pending = []
+        for target in urls:
+            try:
+                if get(target) != 200:
+                    pending.append(target)
+            except Exception:
+                pending.append(target)
+        if not pending:
+            print("Ready", ", ".join(urls))
+            break
         if time.monotonic() >= deadline:
-            raise RuntimeError("Readiness timeout: " + url)
+            raise RuntimeError("Readiness timeout: " + ", ".join(pending))
         time.sleep(2)
 else:
     pidfile = ROOT / "evidence/agent.pid"

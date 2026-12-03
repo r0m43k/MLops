@@ -3,6 +3,7 @@ import os
 import platform
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
@@ -16,11 +17,17 @@ active = {line.split()[0] for line in Path("/proc/swaps").read_text().splitlines
 if not swap.exists():
     if shutil.disk_usage("/").free < size + 32 * 1024**3:
         raise SystemExit("Need 36 GiB free before adding 4 GiB swap and pulling images")
-    # Exclusive creation: an existing file is never truncated.
-    with swap.open("xb") as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        os.posix_fallocate(stream.fileno(), 0, size)
-    subprocess.run(["mkswap", str(swap)], check=True)
+    # Publish only after successful formatting; interruption cannot leave an
+    # unformatted final file. link() refuses to replace a concurrently made file.
+    with tempfile.NamedTemporaryFile(dir="/", prefix=".mlops-swap-", delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            os.fchmod(stream.fileno(), 0o600)
+            os.posix_fallocate(stream.fileno(), 0, size)
+            subprocess.run(["mkswap", str(pending)], check=True)
+            os.link(pending, swap)
+        finally:
+            pending.unlink(missing_ok=True)
 elif swap.stat().st_size != size or swap.is_symlink():
     raise SystemExit("Existing /swapfile-mlops is not our expected 4 GiB regular file; no overwrite")
 if str(swap) not in active:

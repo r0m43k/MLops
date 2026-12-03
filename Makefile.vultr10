@@ -40,7 +40,7 @@ server-up agent ingest pipeline serving-init serving-register serving-up app-up 
 
 # Free serving memory before every pipeline run. ClearML, Agent, datasets and
 # monitoring stay local; serving is restored explicitly after successful work.
-pipeline: vultr10-stop-serving
+pipeline reproduce: vultr10-stop-serving
 
 vultr10-stop-serving:
 	$(DC) stop gateway ui triton inference

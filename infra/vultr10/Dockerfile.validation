@@ -2,7 +2,7 @@
 # The target VPS runs these Python tools on its host in the normal .venv.
 FROM python:3.11.11-slim-bookworm
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
-RUN apt-get update && apt-get install -y --no-install-recommends git procps \
+RUN apt-get update && apt-get install -y --no-install-recommends git procps gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN python -m venv /opt/venv
 COPY requirements.txt requirements-serving.txt /tmp/requirements/

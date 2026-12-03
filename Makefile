@@ -56,7 +56,7 @@ report:
 	$(PY) scripts/report.py
 
 test:
-	$(PY) -m pytest tests/test_data.py tests/test_bootstrap.py -q
+	$(PY) -m pytest tests/test_data.py tests/test_bootstrap.py tests/test_ops_readiness.py -q
 	.venv-services/bin/python -m pytest tests/test_gateway.py -q
 
 verify:

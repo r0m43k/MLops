@@ -2,9 +2,13 @@
 import datetime
 import json
 import subprocess
+import argparse
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--makefile", help="Makefile.budget or Makefile.vultr10 for a dedicated profile")
+args = parser.parse_args()
 steps = [("blue-green baseline", ["release", "VERSION=blue"]),
          ("canary 10%", ["canary", "GREEN=0.1"]),
          ("canary 50%", ["canary", "GREEN=0.5"]),
@@ -13,7 +17,7 @@ steps = [("blue-green baseline", ["release", "VERSION=blue"]),
          ("restore chosen green", ["release", "VERSION=green"])]
 results = []
 for label, arguments in steps:
-    command = ["make"] + arguments
+    command = ["make"] + (["-f", args.makefile] if args.makefile else []) + arguments
     print(label, flush=True)
     result = subprocess.run(command, cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     (root / "evidence" / (label.replace(" ", "-").replace("%", "pct") + ".log")).write_text(result.stdout)
