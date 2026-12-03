@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register immutable ClearML models and change the real Serving router.
+"""Register models in ClearML Serving and switch blue/green/canary.
 
 Usage: init; register --version blue --model-id ID; release --green-weight 0.1
 Changing weights is asynchronous. verify waits for the serving process to reload.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stdlib-only live demonstration client; preserves responses as real evidence."""
+"""Small client for the demo: predict, load, quality, alert. Saves responses to evidence/."""
 import argparse
 import concurrent.futures
 import csv

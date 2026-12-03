@@ -1,4 +1,4 @@
-"""Re-run the documented stop/start/verify sequence and record preservation."""
+"""stop -> start -> verify, then check that the IDs in state.json did not change."""
 import datetime
 import json
 import subprocess

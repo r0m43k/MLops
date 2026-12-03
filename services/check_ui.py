@@ -1,4 +1,4 @@
-"""Exercise the real Streamlit form and HTTP chain using Streamlit AppTest."""
+"""Submit the Streamlit form with AppTest and check the answer."""
 import argparse
 import json
 from datetime import datetime, timezone
@@ -23,7 +23,7 @@ def main():
     assert displayed["prediction"] in (0, 1)
     assert 0 <= displayed["probability_positive"] <= 1
     assert displayed["model_id"] and displayed["model_version"]
-    evidence = {"checked_at": datetime.now(timezone.utc).isoformat(), "method": "Streamlit AppTest form submission through real HTTP gateway; no mocked network or predictor", "text": args.text, "displayed_result": displayed, "displayed_heading": app.subheader[0].value}
+    evidence = {"checked_at": datetime.now(timezone.utc).isoformat(), "text": args.text, "displayed_result": displayed, "displayed_heading": app.subheader[0].value}
     path = Path(args.output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

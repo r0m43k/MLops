@@ -1,4 +1,4 @@
-"""Fail on missing real evidence. Does not infer success from configuration files."""
+"""End-to-end check of the stand: ClearML, models, serving, UI, monitoring."""
 import datetime
 import json
 import os

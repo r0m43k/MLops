@@ -1,1 +1,1 @@
-"""Amazon Reviews reproducible CPU project."""
+"""Amazon reviews sentiment."""

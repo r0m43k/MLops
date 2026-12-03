@@ -17,7 +17,7 @@ GREEN ?= 0.1
 QUALITY_SEED ?= 42
 LOAD_REQUESTS ?= 200
 LOAD_CONCURRENCY ?= 4
-.PHONY: test-env bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start snapshot all
+.PHONY: test-env bootstrap fetch server-up agent ingest pipeline serving-init serving-register serving-up app-up report test verify status release canary rollback load quality alert-demo reproduce stop start all
 
 bootstrap:
 	python3 scripts/bootstrap.py --template $(BOOTSTRAP_TEMPLATE) $(BOOTSTRAP_PROFILE_ARGS)
@@ -74,8 +74,6 @@ verify:
 status:
 	$(PY) scripts/ops.py status
 
-snapshot:
-	$(PY) scripts/snapshot_results.py
 
 release:
 	$(PY) scripts/deploy_serving.py release --strategy blue-green --green-weight $(if $(filter green,$(VERSION)),1,0)

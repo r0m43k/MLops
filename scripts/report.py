@@ -1,4 +1,4 @@
-"""Create/update a private draft in real ClearML Reports from completed results.
+"""Create or update the ClearML report with blue/green results.
 
 This uses the running server's reports API (2.23); no report is published/shared.
 The Markdown snapshot and verified API identity are also saved as evidence.

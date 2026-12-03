@@ -1,6 +1,6 @@
 # Vultr Cloud Compute $10/month (vc2-1c-2gb): 1 vCPU, 2 GB RAM, 55 GB SSD, Ubuntu 24.04 x86_64.
 # The whole project on one server: ClearML Server + Agent + Serving + Triton + Streamlit +
-# Prometheus/Alertmanager/Grafana, published through Caddy (see docs/vultr10.md).
+# Prometheus/Alertmanager/Grafana, published through Caddy (see README).
 # First deployment on a fresh server: sudo bash deploy/vultr/setup.sh (it calls these targets).
 .DEFAULT_GOAL := vultr10-help
 include Makefile
@@ -25,10 +25,10 @@ export NUMEXPR_NUM_THREADS := 1
 # Even make -j must finish each memory-intensive phase before starting the next.
 .NOTPARALLEL:
 .PHONY: vultr10-help vultr10-config vultr10-env-check images caddy-auth public-up wait-alerts \
-        vultr10-stop-serving vultr10-resume-serving vultr10-probe deploy-app urls
+        vultr10-stop-serving vultr10-resume-serving deploy-app urls
 
 vultr10-help:
-	@echo 'Vultr vc2-1c-2gb ($$10): 1 vCPU / 2 GB RAM / 55 GB SSD. Guide: docs/vultr10.md'
+	@echo 'Vultr vc2-1c-2gb ($$10): 1 vCPU / 2 GB RAM / 55 GB SSD.'
 	@echo 'Fresh server (as root):  bash deploy/vultr/setup.sh'
 	@echo 'Daily use:               make -f Makefile.vultr10 status | verify | stop | start | urls'
 	@echo 'Retrain:                 make -f Makefile.vultr10 pipeline serving-register vultr10-resume-serving report'
@@ -39,7 +39,7 @@ vultr10-config:
 vultr10-env-check:
 	python3 scripts/budget_check.py --profile vultr10
 
-server-up agent ingest pipeline serving-init serving-register serving-up app-up report verify status release canary rollback load quality alert-demo wait-alerts reproduce stop start images caddy-auth public-up urls vultr10-config vultr10-stop-serving vultr10-resume-serving vultr10-probe: vultr10-env-check
+server-up agent ingest pipeline serving-init serving-register serving-up app-up report verify status release canary rollback load quality alert-demo wait-alerts reproduce stop start images caddy-auth public-up urls vultr10-config vultr10-stop-serving vultr10-resume-serving: vultr10-env-check
 
 # Pull and build everything before the stack starts, so downloads, layer extraction and
 # builds never compete with running services for 2 GB of RAM. The compact Triton image is
@@ -71,9 +71,6 @@ vultr10-stop-serving:
 	$(DC) stop gateway ui triton inference
 
 vultr10-resume-serving: serving-up app-up
-
-vultr10-probe:
-	$(PY) scripts/budget_probe.py --profile vultr10
 
 # Everything after bootstrap, in order (setup.sh runs the same steps one by one).
 deploy-app: fetch images public-up server-up agent ingest pipeline serving-init serving-register serving-up app-up

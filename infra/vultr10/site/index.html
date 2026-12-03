@@ -3,46 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Тональность отзывов Amazon</title>
+<title>Amazon Reviews MLOps</title>
 <style>
-  body { max-width: 640px; margin: 40px auto; padding: 0 16px; color-scheme: light dark;
-         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  h1 { font-size: 24px; margin: 0; }
-  .note { opacity: .65; margin: 4px 0 20px; }
-  .try { display: inline-block; padding: 8px 16px; border: 1px solid; border-radius: 6px; margin-bottom: 28px; text-decoration: none; }
-  table + .note { margin-top: 12px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid #8884; }
-  th { font-weight: 600; opacity: .65; }
-  td:first-child { width: 2em; }
+  body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; line-height: 1.6; }
 </style>
 </head>
 <body>
-<h1>Тональность отзывов Amazon</h1>
-<p class="note" id="status">MLOps-проект на ClearML</p>
+<h1>Amazon Reviews MLOps</h1>
+<p>Классификация тональности отзывов, ClearML + Triton.</p>
 
-<a class="try" href="/ui/">Проверить отзыв</a>
+<ul>
+  <li><a href="/ui/">Проверить отзыв</a></li>
+  <li><a href="/api/docs">API</a></li>
+  <li><a id="clearml" href="#">ClearML</a> (отдельный логин)</li>
+  <li><a href="/grafana/">Grafana</a></li>
+  <li><a href="/prometheus/alerts">Алерты</a></li>
+  <li><a href="/notifications">Уведомления</a></li>
+</ul>
 
-<table>
-  <tr><th></th><th>Критерий</th><th>Где смотреть</th></tr>
-  <tr><td>4</td><td>ClearML, версии датасета</td><td><a data-clearml="/datasets">Датасеты</a></td></tr>
-  <tr><td>5</td><td>Пайплайн на агенте</td><td><a data-clearml="/pipelines">Пайплайн</a>, <a data-clearml="/workers-and-queues/workers">агент</a></td></tr>
-  <tr><td>6</td><td>Обучение и сравнение моделей</td><td><a data-clearml="/projects">Эксперименты</a>, <a data-clearml="/reports">отчёт</a></td></tr>
-  <tr><td>7</td><td>Serving и интерфейс</td><td><a href="/ui/">Форма</a>, <a href="/api/docs">API</a></td></tr>
-  <tr><td>8</td><td>Triton, blue-green и canary</td><td><a data-clearml="/projects">Задача Serving</a> в проекте MLOps Amazon</td></tr>
-  <tr><td>9</td><td>Мониторинг и алерты</td><td><a href="/grafana/">Grafana</a>, <a href="/prometheus/alerts">алерты</a>, <a href="/notifications">уведомления</a></td></tr>
-</table>
-<p class="note">Ссылки на ClearML ведут на порт 8080, там свой логин.</p>
+<p id="status"></p>
 
 <script>
-  const clearml = location.protocol + "//" + location.hostname + ":8080";
-  document.querySelectorAll("[data-clearml]").forEach(a => { a.href = clearml + a.dataset.clearml; });
+  document.getElementById("clearml").href = "http://" + location.hostname + ":8080/";
   fetch("/status.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(s => {
-    if (!s || s.state === "done") return;
-    const el = document.getElementById("status");
-    el.innerHTML = s.state === "failed"
-      ? '<a href="/status">Развёртывание остановилось с ошибкой</a>'
-      : '<a href="/status">Идёт развёртывание: шаг ' + s.step + ' из ' + s.total + '</a>';
+    if (s && s.state !== "done") document.getElementById("status").innerHTML = '<a href="/status">Идёт установка</a>';
   }).catch(() => {});
 </script>
 </body>

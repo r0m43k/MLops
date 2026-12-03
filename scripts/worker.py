@@ -1,4 +1,4 @@
-"""All heavy pipeline stages are executed by the ClearML Agent queue."""
+"""Pipeline steps (prepare, train, compare). Run by the ClearML Agent."""
 import json
 import os
 import sys

@@ -1,4 +1,4 @@
-"""Data identity and splitting, independent of ClearML and network access."""
+"""Loading, cleaning and splitting the data."""
 import csv
 import hashlib
 import html

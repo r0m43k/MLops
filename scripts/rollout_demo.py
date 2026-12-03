@@ -1,4 +1,4 @@
-"""Execute the same real release/rollback commands used in the defense."""
+"""Run blue/green, canary and rollback one after another."""
 import datetime
 import json
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--makefile", help="Makefile.budget or Makefile.vultr10 for a dedicated profile")
+parser.add_argument("--makefile", help="e.g. Makefile.vultr10")
 args = parser.parse_args()
 steps = [("blue-green baseline", ["release", "VERSION=blue"]),
          ("canary 10%", ["canary", "GREEN=0.1"]),

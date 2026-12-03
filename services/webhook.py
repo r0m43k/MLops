@@ -1,4 +1,4 @@
-"""Local Alertmanager receiver. The persisted JSONL is delivery evidence."""
+"""Alertmanager webhook: stores alerts in a JSONL file."""
 import json
 import os
 from datetime import datetime, timezone

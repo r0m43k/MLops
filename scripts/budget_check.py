@@ -1,4 +1,4 @@
-"""Read-only guards for the budget environment and optional Linux host sizing."""
+"""Check that .env is for the server profile and the host is big enough."""
 import argparse
 import json
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--env-file", default=".env")
-parser.add_argument("--profile", choices=("budget", "vultr10"), default="budget")
+parser.add_argument("--profile", choices=("vultr10",), default="vultr10")
 parser.add_argument("--host", action="store_true")
 args = parser.parse_args()
 path = root / args.env_file

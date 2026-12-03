@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare local sklearn, real ClearML Serving, and Triton counters."""
+"""Compare local sklearn predictions with ClearML Serving and check Triton counters."""
 import argparse
 import csv
 from datetime import datetime, timezone

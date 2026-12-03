@@ -1,4 +1,4 @@
-"""Measured HTTP boundary. All model predictions come from ClearML Serving."""
+"""API in front of ClearML Serving: /predict, /evaluate and Prometheus metrics."""
 
 import hashlib
 import os

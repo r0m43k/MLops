@@ -1,4 +1,4 @@
-"""The UI sends raw English review text to the measured gateway only."""
+"""Streamlit form: sends the review to the gateway."""
 import os
 
 import httpx
