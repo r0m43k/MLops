@@ -100,6 +100,11 @@ def register(args):
     if not registered.url or registered.url.startswith("file:"):
         raise RuntimeError(f"Model {model} is not uploaded to shared storage: {registered.url}. "
                            "Set OutputModel upload_uri to CLEARML_FILES_HOST and upload the package.")
+    if not registered.published:
+        # As in the course flow: only a published (immutable) registry model goes to Serving.
+        # publish_task=False keeps the training task "completed", as the pipeline recorded it.
+        from clearml.backend_api.session.client import APIClient
+        APIClient().models.set_ready(model=model, publish_task=False)
     import joblib
     vectorizer = joblib.load(bundle / "vectorizer.joblib")
     features = len(vectorizer.get_feature_names_out())

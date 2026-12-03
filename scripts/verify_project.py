@@ -36,7 +36,7 @@ for version, entry in state["models"].items():
     model = InputModel(model_id=entry["model_id"])
     assert model.url.startswith("http://localhost:8081/"), model.url
     assert model.task == entry["training_task_id"]
-    checks["model_" + version] = {"model_id": model.id, "url": model.url,
+    checks["model_" + version] = {"model_id": model.id, "url": model.url, "published": model.published,
                                   "test_macro_f1": entry["metrics"]["test"]["macro_f1"]}
 with urllib.request.urlopen("http://localhost:8090/ready", timeout=30) as response:
     checks["gateway"] = json.load(response)
